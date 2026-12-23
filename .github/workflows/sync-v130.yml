@@ -1,0 +1,29 @@
+name: sync-v130
+on:
+  push:
+    branches: [update-v1.3.0]
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: update-v1.3.0
+      - name: Sincronizar v1.3.0
+        run: |
+          set -e
+          test -f caixa-facil-repo.zip
+          rm -rf /tmp/pkg && mkdir -p /tmp/pkg
+          unzip -q caixa-facil-repo.zip -d /tmp/pkg
+          test -f /tmp/pkg/caixa-facil-repo/mobile/pubspec.yaml
+          grep -q "version: 1.3.0+4" /tmp/pkg/caixa-facil-repo/mobile/pubspec.yaml
+          rsync -a /tmp/pkg/caixa-facil-repo/ ./
+          rm -f caixa-facil-repo.zip .github/workflows/sync-v130.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "feat: Caixa Facil v1.3.0 - backup automatico/restauracao, aviso de atualizacao e logo oficial"
+          git push origin HEAD:update-v1.3.0
