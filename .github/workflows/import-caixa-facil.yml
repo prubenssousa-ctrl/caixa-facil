@@ -1,0 +1,32 @@
+name: Importar Caixa Facil
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extrair arquivos
+        run: |
+          set -e
+          mkdir -p /tmp/caixa
+          unzip -o caixa-facil-repo.zip -d /tmp/caixa
+          if [ ! -f /tmp/caixa/README.md ]; then
+            inner=$(find /tmp/caixa -mindepth 2 -maxdepth 2 -name README.md | head -n 1)
+            if [ -n "$inner" ]; then
+              src=$(dirname "$inner")
+              cp -a "$src"/. /tmp/caixa/
+              rm -rf "$src"
+            fi
+          fi
+          rm -f caixa-facil-repo.zip
+          rm -rf .github/workflows/import-caixa-facil.yml
+          cp -a /tmp/caixa/. .
+          git config user.name "prubenssousa-ctrl"
+          git config user.email "prubenssousa@gmail.com"
+          git add -A
+          git status --short
+          git commit -m "feat: adiciona codigo do Caixa Facil"
+          git push
