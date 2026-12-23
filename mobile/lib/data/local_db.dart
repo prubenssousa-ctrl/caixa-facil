@@ -18,6 +18,8 @@ class LocalDb {
   static const contacts = 'contacts_local';
   static const recurring = 'recurring_local';
   static const bills = 'bills_local';
+  static const sales = 'sales_local';
+  static const installments = 'installments_local';
 
   static const _txV2 = '''
     CREATE TABLE transactions_local(
@@ -56,7 +58,7 @@ class LocalDb {
     final pathDb = _testPath ?? join(await getDatabasesPath(), 'caixa_facil.db');
     return openDatabase(
       pathDb,
-      version: 4,
+      version: 5,
       onCreate: (db, version) async {
         await db.execute(_txV2);
         await _migrate(db, 2);
@@ -139,6 +141,48 @@ class LocalDb {
       // O cursor de download passa a ser um por entidade.
       await db.execute(
           "UPDATE sync_meta SET key = 'pull_cursor:transactions' WHERE key = 'pull_cursor'");
+    }
+    if (from < 5) {
+      // Vendas parceladas por cliente: a venda guarda produto/total/parcelas e
+      // cada parcela aponta para a conta a receber correspondente (bill_id),
+      // que é quem gera lembrete de vencimento e, ao quitar, o lançamento.
+      // Vendas/parcelas ainda não sincronizam (backend sem essas entidades);
+      // as contas e lançamentos gerados sincronizam como antes.
+      await db.execute('''
+        CREATE TABLE sales_local(
+          client_id TEXT PRIMARY KEY,
+          contact_id TEXT NOT NULL,
+          description TEXT NOT NULL,
+          quantity INTEGER NOT NULL DEFAULT 1,
+          total_cents INTEGER NOT NULL,
+          sold_on TEXT NOT NULL,
+          installments_count INTEGER NOT NULL,
+          first_due_date TEXT NOT NULL,
+          due_day INTEGER NOT NULL,
+          account_name TEXT NOT NULL,
+          category_name TEXT NOT NULL DEFAULT 'Vendas',
+          notes TEXT NOT NULL DEFAULT '',
+          $_syncCols
+        )''');
+      await db.execute('''
+        CREATE TABLE installments_local(
+          client_id TEXT PRIMARY KEY,
+          sale_id TEXT NOT NULL,
+          contact_id TEXT NOT NULL,
+          number INTEGER NOT NULL,
+          amount_cents INTEGER NOT NULL,
+          due_date TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'open',
+          paid_on TEXT,
+          paid_cents INTEGER,
+          bill_id TEXT,
+          transaction_id TEXT,
+          $_syncCols
+        )''');
+      await db.execute('CREATE INDEX sales_contact_idx ON sales_local(contact_id)');
+      await db.execute('CREATE INDEX installments_sale_idx ON installments_local(sale_id)');
+      await db.execute('CREATE INDEX installments_due_idx ON installments_local(due_date)');
+      await db.execute('CREATE INDEX installments_bill_idx ON installments_local(bill_id)');
     }
   }
 

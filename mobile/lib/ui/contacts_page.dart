@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/repo.dart';
+import 'sales_page.dart';
 import 'widgets.dart';
 
 const kindLabels = {'customer': 'Cliente', 'supplier': 'Fornecedor', 'both': 'Cliente e fornecedor'};
@@ -59,7 +60,11 @@ class _ContactsPageState extends State<ContactsPage> {
           for (final c in rows)
             Card(
               child: ListTile(
-                onTap: () => _open(c),
+                // Cliente abre a ficha (vendas e parcelas); fornecedor, o cadastro.
+                onTap: () => c['kind'] == 'supplier'
+                    ? _open(c)
+                    : Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => ClientFilePage(contact: c))),
                 leading: CircleAvatar(child: Text((c['name'] as String).characters.first.toUpperCase())),
                 title: Text(c['name'] as String),
                 subtitle: Text([

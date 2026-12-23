@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'data/auth_service.dart';
+import 'data/backup_service.dart';
+import 'data/update_service.dart';
 import 'data/local_db.dart';
 import 'data/notifications.dart';
 import 'data/repo.dart';
@@ -63,12 +66,14 @@ class _HomeShellState extends State<HomeShell> {
     // Qualquer gravação (criar/editar/quitar/excluir conta, gerar fixas,
     // sincronizar) reagenda os lembretes de vencimento, agrupando rajadas.
     Repo.instance.changes.addListener(_scheduleNotifications);
+    Repo.instance.changes.addListener(BackupService.instance.scheduleAutoBackup);
     _start();
   }
 
   @override
   void dispose() {
     Repo.instance.changes.removeListener(_scheduleNotifications);
+    Repo.instance.changes.removeListener(BackupService.instance.scheduleAutoBackup);
     _notifDebounce?.cancel();
     super.dispose();
   }
@@ -87,7 +92,11 @@ class _HomeShellState extends State<HomeShell> {
     // Lembretes de contas vencendo (funcionam offline, sem servidor).
     await NotificationsService.instance.rescheduleAll();
     if (loggedIn) await _sync(quiet: true);
+    // Backup automático (se o último tiver mais de um dia) e aviso de
+    // atualização nova no GitHub — nenhum dos dois trava o app offline.
+    await BackupService.instance.maybeAutoBackupOnStart();
     await _maybeAskNotificationPermission();
+    await _checkForUpdate();
   }
 
   /// Na primeira abertura, explica e pede a permissão de notificação
@@ -121,6 +130,35 @@ class _HomeShellState extends State<HomeShell> {
       if (granted) await service.rescheduleAll();
     } else {
       await service.markPermissionAsked();
+    }
+  }
+
+
+  /// Se houver versão nova no GitHub, avisa com botão para baixar o APK.
+  /// Não baixa nem instala sozinho; sem internet, fica em silêncio.
+  Future<void> _checkForUpdate() async {
+    final update = await UpdateService.checkForUpdate();
+    if (update == null || !mounted) return;
+    final download = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Atualização disponível'),
+        content: Text(
+            'Saiu a versão ${update.version} do Caixa Fácil. '
+            'Seus dados ficam salvos neste aparelho ao atualizar.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Depois')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Baixar atualização')),
+        ],
+      ),
+    );
+    if (download == true) {
+      await launchUrl(Uri.parse(update.downloadUrl),
+          mode: LaunchMode.externalApplication);
     }
   }
 

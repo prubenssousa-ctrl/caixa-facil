@@ -1,5 +1,7 @@
 # 💰 Caixa Fácil
 
+<p align="center"><img src="mobile/assets/icone-1024.png" width="180" alt="Logo Caixa Fácil"></p>
+
 Controle de caixa **offline-first** para pequeno negócio e autônomo, em português.
 O app funciona 100% no aparelho, sem internet e sem cadastro — e, com conta,
 sincroniza entre aparelhos.
@@ -22,6 +24,11 @@ O APK instalável fica na página de **Releases** deste repositório:
   vencendo em 7 dias, a receber/a pagar em aberto e últimos lançamentos.
 - **Lançamentos** — entradas e saídas por mês, busca por descrição/categoria,
   filtro por tipo, categoria com sugestões, contato opcional e observações.
+- **Clientes e vendas parceladas** — lista de clientes, ficha com cada venda
+  separada (cliente com duas compras tem duas vendas) e parcelas mensais
+  (6x, 8x, 12x ou livre) com selo pago/pendente e botão para marcar paga.
+  Cada parcela vira uma conta a receber: entra nos lembretes de vencimento
+  e, ao ser paga, gera o lançamento de entrada no caixa.
 - **Contas a pagar e a receber** — em aberto/quitadas, quitar gera o
   lançamento automaticamente, desfazer pagamento e destaque de vencimento.
 - **🔔 Notificações de vencimento** — lembrete 1 dia antes e no dia do
@@ -56,12 +63,13 @@ mobile/
 │   ├── data/
 │   │   ├── local_db.dart    # SQLite local e migrações
 │   │   ├── repo.dart        # regras de negócio e consultas
+│   │   ├── installments.dart # regra do parcelamento (divisão e vencimentos)
 │   │   ├── auth_service.dart
 │   │   ├── sync_service.dart
 │   │   └── notifications.dart  # lembretes de contas vencendo
 │   └── ui/                  # telas: início, lançamentos, contas,
-│                            # relatórios, contatos, fixas, login
-├── test/                    # testes da regra de lembretes
+│                            # relatórios, clientes/vendas, contatos, fixas, login
+├── test/                    # testes de lembretes e parcelamento
 └── android/                 # projeto Android
 ```
 
@@ -88,12 +96,14 @@ flutter build apk --release --dart-define=API_BASE_URL=https://seu-servidor
 
 ## 📌 Estado do projeto
 
-- ✅ App Android completo e funcional **offline** (v1.1.0, com notificações)
+- ✅ App Android completo e funcional **offline** (v1.3.0, com notificações,
+  vendas parceladas por cliente, backup automático/restauração e aviso de
+  atualização)
 - 🚧 Backend Django de sincronização: o cliente já fala a API
   (`/api/token/`, `/api/register/`, `/api/sync/...`), mas o servidor ainda
   será publicado — até lá, o app roda 100% no aparelho
-- 🔭 Próximos passos: exportar relatório (CSV/PDF), múltiplas carteiras,
-  backup/restauração e foto de comprovante
+- 🔭 Próximos passos: exportar relatório (CSV/PDF), múltiplas carteiras
+  e foto de comprovante
 
 ## 👤 Autor
 

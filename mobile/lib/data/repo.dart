@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
+import 'installments.dart';
 import 'local_db.dart';
 
 const defaultAccount = 'Minha carteira';
@@ -78,7 +79,8 @@ class Repo {
     notify();
   }
 
-  /// Excluir um lançamento que quitou uma conta reabre a conta.
+  /// Excluir um lançamento que quitou uma conta reabre a conta
+  /// (e a parcela da venda, se a conta era uma parcela).
   Future<void> deleteTransaction(String clientId) async {
     final db = await _database;
     await db.transaction((txn) async {
@@ -87,9 +89,34 @@ class Repo {
           where: 'transaction_id = ? AND deleted = 0', whereArgs: [clientId]);
       for (final bill in linked) {
         await _db.save(LocalDb.bills, {...bill, 'status': 'open', 'paid_on': null, 'transaction_id': null}, txn: txn);
+        await _syncInstallmentForBill(txn, bill['client_id'] as String,
+            status: 'open', paidOn: null, paidCents: null, transactionId: null);
       }
     });
     notify();
+  }
+
+  /// Mantém a parcela ligada a uma conta coerente com ela (pagar/desfazer/
+  /// excluir pela ficha do cliente ou pela aba Contas dá no mesmo).
+  Future<void> _syncInstallmentForBill(
+    DatabaseExecutor txn,
+    String billId, {
+    required String status,
+    required String? paidOn,
+    required int? paidCents,
+    required String? transactionId,
+  }) async {
+    final rows = await txn.query(LocalDb.installments,
+        where: 'bill_id = ? AND deleted = 0', whereArgs: [billId]);
+    for (final p in rows) {
+      await _db.save(LocalDb.installments, {
+        ...p,
+        'status': status,
+        'paid_on': paidOn,
+        'paid_cents': paidCents,
+        'transaction_id': transactionId,
+      }, txn: txn);
+    }
   }
 
   /// Categorias já usadas (para sugerir no formulário).
@@ -123,7 +150,12 @@ class Repo {
   }
 
   Future<void> saveContact(DbRow row) async {
-    await _db.save(LocalDb.contacts, row);
+    // Lista branca: a ficha do cliente passa a linha com colunas de resumo
+    // (vendas/totais) que não existem na tabela de contatos.
+    await _db.save(LocalDb.contacts, {
+      for (final f in ['client_id', 'name', 'kind', 'document', 'phone', 'email', 'notes'])
+        f: row[f],
+    });
     notify();
   }
 
@@ -154,7 +186,21 @@ class Repo {
   }
 
   Future<void> saveBill(DbRow row) async {
-    await _db.save(LocalDb.bills, {'account_name': defaultAccount, 'notes': '', ...row});
+    final db = await _database;
+    await db.transaction((txn) async {
+      await _db.save(LocalDb.bills, {'account_name': defaultAccount, 'notes': '', ...row}, txn: txn);
+      // Conta que é parcela de venda: valor/vencimento editados aqui
+      // refletem na parcela da ficha do cliente.
+      final linked = await txn.query(LocalDb.installments,
+          where: 'bill_id = ? AND deleted = 0', whereArgs: [row['client_id']]);
+      for (final p in linked) {
+        await _db.save(LocalDb.installments, {
+          ...p,
+          'amount_cents': row['amount_cents'],
+          'due_date': row['due_date'],
+        }, txn: txn);
+      }
+    });
     notify();
   }
 
@@ -164,13 +210,21 @@ class Repo {
       await _db.softDelete(LocalDb.bills, bill['client_id'] as String, txn: txn);
       final txId = bill['transaction_id'] as String?;
       if (txId != null) await _db.softDelete(LocalDb.transactions, txId, txn: txn);
+      // Se era parcela de venda, a parcela some da ficha junto.
+      final linked = await txn.query(LocalDb.installments,
+          where: 'bill_id = ? AND deleted = 0', whereArgs: [bill['client_id']]);
+      for (final p in linked) {
+        await _db.softDelete(LocalDb.installments, p['client_id'] as String, txn: txn);
+      }
     });
     notify();
   }
 
   /// Quita a conta: cria o lançamento (entrada ou saída) e liga a conta a ele.
-  Future<void> payBill(DbRow bill, {required DateTime paidOn, int? amountCents, String? txId, DatabaseExecutor? txn}) async {
-    Future<void> run(DatabaseExecutor t) async {
+  /// Se a conta é parcela de uma venda, marca a parcela como paga também.
+  /// Retorna o id do lançamento criado.
+  Future<String> payBill(DbRow bill, {required DateTime paidOn, int? amountCents, String? txId, DatabaseExecutor? txn}) async {
+    Future<String> run(DatabaseExecutor t) async {
       final id = txId ?? newId();
       final cents = amountCents ?? bill['amount_cents'] as int;
       await _db.save(LocalDb.transactions, {
@@ -187,22 +241,32 @@ class Repo {
       }, txn: t);
       await _db.save(LocalDb.bills,
           {...bill, 'status': 'paid', 'paid_on': ymd(paidOn), 'transaction_id': id}, txn: t);
+      await _syncInstallmentForBill(t, bill['client_id'] as String,
+          status: 'paid', paidOn: ymd(paidOn), paidCents: cents, transactionId: id);
+      return id;
+    }
+
+    if (txn != null) return run(txn);
+    final db = await _database;
+    final id = await db.transaction(run);
+    notify();
+    return id;
+  }
+
+  /// Desfaz o pagamento: exclui o lançamento gerado e volta a conta para "em aberto"
+  /// (e a parcela da venda, se houver).
+  Future<void> reopenBill(DbRow bill, {DatabaseExecutor? txn}) async {
+    Future<void> run(DatabaseExecutor t) async {
+      final txId = bill['transaction_id'] as String?;
+      if (txId != null) await _db.softDelete(LocalDb.transactions, txId, txn: t);
+      await _db.save(LocalDb.bills, {...bill, 'status': 'open', 'paid_on': null, 'transaction_id': null}, txn: t);
+      await _syncInstallmentForBill(t, bill['client_id'] as String,
+          status: 'open', paidOn: null, paidCents: null, transactionId: null);
     }
 
     if (txn != null) return run(txn);
     final db = await _database;
     await db.transaction(run);
-    notify();
-  }
-
-  /// Desfaz o pagamento: exclui o lançamento gerado e volta a conta para "em aberto".
-  Future<void> reopenBill(DbRow bill) async {
-    final db = await _database;
-    await db.transaction((txn) async {
-      final txId = bill['transaction_id'] as String?;
-      if (txId != null) await _db.softDelete(LocalDb.transactions, txId, txn: txn);
-      await _db.save(LocalDb.bills, {...bill, 'status': 'open', 'paid_on': null, 'transaction_id': null}, txn: txn);
-    });
     notify();
   }
 
@@ -334,6 +398,234 @@ class Repo {
     });
     notify();
     return created;
+  }
+
+  // ---------------- vendas parceladas por cliente ----------------
+
+  /// Clientes com resumo das vendas: quantas vendas, total vendido, total
+  /// pago, total em aberto nas parcelas e quantas parcelas estão vencidas.
+  Future<List<DbRow>> customersWithSales({String? search}) async {
+    final where = <String>["c.deleted = 0", "(c.kind = 'customer' OR c.kind = 'both')"];
+    final args = <Object?>[];
+    if (search != null && search.trim().isNotEmpty) {
+      where.add('(c.name LIKE ? OR c.document LIKE ? OR c.phone LIKE ?)');
+      final q = '%${search.trim()}%';
+      args..add(q)..add(q)..add(q);
+    }
+    return (await _database).rawQuery("""
+      SELECT c.*,
+        (SELECT COUNT(*) FROM sales_local s
+          WHERE s.contact_id = c.client_id AND s.deleted = 0) AS sales_count,
+        (SELECT COALESCE(SUM(s.total_cents), 0) FROM sales_local s
+          WHERE s.contact_id = c.client_id AND s.deleted = 0) AS sold_cents,
+        (SELECT COALESCE(SUM(COALESCE(p.paid_cents, p.amount_cents)), 0)
+          FROM installments_local p
+          WHERE p.contact_id = c.client_id AND p.deleted = 0 AND p.status = 'paid') AS paid_cents,
+        (SELECT COALESCE(SUM(p.amount_cents), 0) FROM installments_local p
+          WHERE p.contact_id = c.client_id AND p.deleted = 0 AND p.status = 'open') AS open_cents,
+        (SELECT COUNT(*) FROM installments_local p
+          WHERE p.contact_id = c.client_id AND p.deleted = 0 AND p.status = 'open'
+            AND p.due_date < ?) AS overdue_count,
+        (SELECT MIN(p.due_date) FROM installments_local p
+          WHERE p.contact_id = c.client_id AND p.deleted = 0 AND p.status = 'open') AS next_due
+      FROM contacts_local c
+      WHERE ${where.join(' AND ')}
+      ORDER BY c.name COLLATE NOCASE
+    """, [ymd(dateOnly(DateTime.now())), ...args]);
+  }
+
+  /// Vendas de um cliente (cada compra separada), com total pago/em aberto.
+  Future<List<DbRow>> salesOf(String contactId) async {
+    return (await _database).rawQuery("""
+      SELECT s.*,
+        (SELECT COALESCE(SUM(COALESCE(p.paid_cents, p.amount_cents)), 0)
+          FROM installments_local p
+          WHERE p.sale_id = s.client_id AND p.deleted = 0 AND p.status = 'paid') AS paid_cents,
+        (SELECT COALESCE(SUM(p.amount_cents), 0) FROM installments_local p
+          WHERE p.sale_id = s.client_id AND p.deleted = 0 AND p.status = 'open') AS open_cents,
+        (SELECT COUNT(*) FROM installments_local p
+          WHERE p.sale_id = s.client_id AND p.deleted = 0 AND p.status = 'paid') AS paid_count,
+        (SELECT MIN(p.due_date) FROM installments_local p
+          WHERE p.sale_id = s.client_id AND p.deleted = 0 AND p.status = 'open') AS next_due
+      FROM sales_local s
+      WHERE s.contact_id = ? AND s.deleted = 0
+      ORDER BY s.sold_on DESC, s.updated_at DESC
+    """, [contactId]);
+  }
+
+  Future<DbRow?> saleById(String saleId) async {
+    final rows = await (await _database).rawQuery("""
+      SELECT s.*, c.name AS contact_name,
+        (SELECT COALESCE(SUM(COALESCE(p.paid_cents, p.amount_cents)), 0)
+          FROM installments_local p
+          WHERE p.sale_id = s.client_id AND p.deleted = 0 AND p.status = 'paid') AS paid_cents,
+        (SELECT COALESCE(SUM(p.amount_cents), 0) FROM installments_local p
+          WHERE p.sale_id = s.client_id AND p.deleted = 0 AND p.status = 'open') AS open_cents
+      FROM sales_local s
+      LEFT JOIN contacts_local c ON c.client_id = s.contact_id
+      WHERE s.client_id = ? AND s.deleted = 0
+    """, [saleId]);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  /// Parcelas de uma venda, na ordem.
+  Future<List<DbRow>> installmentsOf(String saleId) async =>
+      (await _database).query(LocalDb.installments,
+          where: 'sale_id = ? AND deleted = 0', whereArgs: [saleId], orderBy: 'number ASC');
+
+  /// Cria a venda e gera as parcelas mensais. Cada parcela também vira uma
+  /// conta a receber: é ela que aparece na aba Contas, entra nos lembretes
+  /// de vencimento e, ao ser quitada, gera o lançamento de entrada no caixa.
+  /// Retorna o id da venda criada.
+  Future<String> createSale({
+    required String contactId,
+    required String contactName,
+    required String description,
+    required int quantity,
+    required int totalCents,
+    required int installmentsCount,
+    required DateTime soldOn,
+    required DateTime firstDue,
+    String categoryName = 'Vendas',
+    String notes = '',
+  }) async {
+    final plan = planInstallments(
+        totalCents: totalCents, count: installmentsCount, firstDue: firstDue);
+    final saleId = newId();
+    final db = await _database;
+    await db.transaction((txn) async {
+      await _db.save(LocalDb.sales, {
+        'client_id': saleId,
+        'contact_id': contactId,
+        'description': description,
+        'quantity': quantity,
+        'total_cents': totalCents,
+        'sold_on': ymd(soldOn),
+        'installments_count': installmentsCount,
+        'first_due_date': ymd(firstDue),
+        'due_day': firstDue.day,
+        'account_name': defaultAccount,
+        'category_name': categoryName,
+        'notes': notes,
+      }, txn: txn);
+      for (final p in plan) {
+        final billId = newId();
+        await _db.save(LocalDb.bills, {
+          'client_id': billId,
+          'kind': 'receivable',
+          'description': 'Parcela ${p.number}/$installmentsCount · $description ($contactName)',
+          'amount_cents': p.amountCents,
+          'due_date': ymd(p.dueDate),
+          'account_name': defaultAccount,
+          'category_name': categoryName,
+          'contact_id': contactId,
+          'recurring_id': null,
+          'transaction_id': null,
+          'status': 'open',
+          'paid_on': null,
+          'notes': notes,
+        }, txn: txn);
+        await _db.save(LocalDb.installments, {
+          'client_id': newId(),
+          'sale_id': saleId,
+          'contact_id': contactId,
+          'number': p.number,
+          'amount_cents': p.amountCents,
+          'due_date': ymd(p.dueDate),
+          'status': 'open',
+          'paid_on': null,
+          'paid_cents': null,
+          'bill_id': billId,
+          'transaction_id': null,
+        }, txn: txn);
+      }
+    });
+    notify();
+    return saleId;
+  }
+
+  /// Marca a parcela como paga: quita a conta a receber ligada a ela, o que
+  /// gera o lançamento de entrada no caixa (igual à quitação de conta).
+  Future<void> payInstallment(DbRow installment,
+      {required DateTime paidOn, int? amountCents}) async {
+    final billId = installment['bill_id'] as String?;
+    final db = await _database;
+    if (billId != null) {
+      final bill = await _db.byId(LocalDb.bills, billId);
+      if (bill != null && bill['deleted'] == 0) {
+        await payBill(bill, paidOn: paidOn, amountCents: amountCents);
+        return;
+      }
+    }
+    // Sem conta ligada (não deveria acontecer): marca só a parcela e lança.
+    await db.transaction((txn) async {
+      final txId = newId();
+      final cents = amountCents ?? installment['amount_cents'] as int;
+      await _db.save(LocalDb.transactions, {
+        'client_id': txId,
+        'description': 'Parcela ${installment['number']} de venda',
+        'amount_cents': cents,
+        'transaction_type': 'income',
+        'occurred_on': ymd(paidOn),
+        'category_name': 'Vendas',
+        'account_name': defaultAccount,
+        'contact_id': installment['contact_id'],
+        'notes': '',
+        'created_at': LocalDb.nowStamp(),
+      }, txn: txn);
+      await _db.save(LocalDb.installments, {
+        ...installment,
+        'status': 'paid',
+        'paid_on': ymd(paidOn),
+        'paid_cents': cents,
+        'transaction_id': txId,
+      }, txn: txn);
+    });
+    notify();
+  }
+
+  /// Desfaz o pagamento da parcela (exclui o lançamento e reabre a conta).
+  Future<void> reopenInstallment(DbRow installment) async {
+    final billId = installment['bill_id'] as String?;
+    if (billId != null) {
+      final bill = await _db.byId(LocalDb.bills, billId);
+      if (bill != null && bill['deleted'] == 0) {
+        await reopenBill(bill);
+        return;
+      }
+    }
+    final db = await _database;
+    await db.transaction((txn) async {
+      final txId = installment['transaction_id'] as String?;
+      if (txId != null) await _db.softDelete(LocalDb.transactions, txId, txn: txn);
+      await _db.save(LocalDb.installments, {
+        ...installment,
+        'status': 'open',
+        'paid_on': null,
+        'paid_cents': null,
+        'transaction_id': null,
+      }, txn: txn);
+    });
+    notify();
+  }
+
+  /// Exclui a venda inteira: parcelas, contas a receber ligadas e os
+  /// lançamentos das parcelas já pagas.
+  Future<void> deleteSale(String saleId) async {
+    final db = await _database;
+    await db.transaction((txn) async {
+      final parts = await txn.query(LocalDb.installments,
+          where: 'sale_id = ? AND deleted = 0', whereArgs: [saleId]);
+      for (final p in parts) {
+        final billId = p['bill_id'] as String?;
+        if (billId != null) await _db.softDelete(LocalDb.bills, billId, txn: txn);
+        final txId = p['transaction_id'] as String?;
+        if (txId != null) await _db.softDelete(LocalDb.transactions, txId, txn: txn);
+        await _db.softDelete(LocalDb.installments, p['client_id'] as String, txn: txn);
+      }
+      await _db.softDelete(LocalDb.sales, saleId, txn: txn);
+    });
+    notify();
   }
 
   // ---------------- relatórios ----------------
