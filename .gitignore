@@ -1,0 +1,35 @@
+# Ferramentas locais / build
+.toolchain/
+build/
+**/build/
+.dart_tool/
+**/.dart_tool/
+.gradle/
+**/.gradle/
+
+# Flutter/Dart
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock.orig
+
+# Android / assinatura — NUNCA subir chave nem senhas
+local.properties
+**/local.properties
+key.properties
+**/key.properties
+*.keystore
+*.jks
+GeneratedPluginRegistrant.java
+
+# Binários
+*.apk
+*.aab
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Sistema
+.DS_Store
