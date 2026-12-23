@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'backup_page.dart';
 import 'contacts_page.dart';
 import 'recurring_page.dart';
+import 'sales_page.dart';
 
 class MorePage extends StatelessWidget {
   final bool loggedIn;
@@ -22,6 +24,13 @@ class MorePage extends StatelessWidget {
         Card(
           child: Column(children: [
             ListTile(
+              leading: const Icon(Icons.point_of_sale_outlined),
+              title: const Text('Clientes e vendas'),
+              subtitle: const Text('Vendas parceladas por cliente, parcela a parcela'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalesClientsPage())),
+            ),
+            ListTile(
               leading: const Icon(Icons.people_outline),
               title: const Text('Clientes e fornecedores'),
               trailing: const Icon(Icons.chevron_right),
@@ -37,6 +46,13 @@ class MorePage extends StatelessWidget {
         ),
         Card(
           child: Column(children: [
+            ListTile(
+              leading: const Icon(Icons.backup_outlined),
+              title: const Text('Backup e atualização'),
+              subtitle: const Text('Backup automático, compartilhar e restaurar'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupPage())),
+            ),
             ListTile(
               leading: Icon(loggedIn ? Icons.account_circle : Icons.login),
               title: Text(loggedIn ? 'Sair da conta' : 'Entrar ou criar conta'),
