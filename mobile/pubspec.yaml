@@ -5,8 +5,10 @@ description: "Caixa Fácil — controle de caixa offline-first: lançamentos, ve
 # notificações de contas vencendo. Versão 1.2.0 = vendas parceladas por cliente
 # (ficha do cliente com parcelas, no modelo pedido pelo Pedro).
 # Versão 1.3.0 = backup automático/restauração + aviso de atualização.
+# Versão 1.4.0 = painel da loja: dashboard, produtos/estoque, vendas com
+# filtros, fila de cobrança e caixa (modelo das fotos enviado pelo Pedro).
 publish_to: 'none'
-version: 1.3.0+4
+version: 1.6.1+8
 
 environment:
   sdk: ^3.12.0
@@ -31,11 +33,15 @@ dependencies:
   share_plus: ^13.3.1
   file_picker: ^13.6.3
   url_launcher: ^6.3.3
+  image_picker: ^1.2.4
+  image: ^4.15.1
+  google_mlkit_text_recognition: ^1.0.3
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.4.8
 
 flutter:
   uses-material-design: true

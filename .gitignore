@@ -1,35 +1,18 @@
-# Ferramentas locais / build
+# Ferramentas, builds e dados locais — nunca subir
 .toolchain/
-build/
-**/build/
-.dart_tool/
-**/.dart_tool/
-.gradle/
-**/.gradle/
-
-# Flutter/Dart
-.packages
-.flutter-plugins
-.flutter-plugins-dependencies
-pubspec.lock.orig
-
-# Android / assinatura — NUNCA subir chave nem senhas
-local.properties
-**/local.properties
-key.properties
-**/key.properties
-*.keystore
-*.jks
-GeneratedPluginRegistrant.java
-
-# Binários
 *.apk
-*.aab
-
-# IDE
-.idea/
+mobile/build/
+mobile/.dart_tool/
+mobile/.flutter-plugins-dependencies
+mobile/android/.gradle/
 *.iml
-.vscode/
+server/.venv/
+server/db.sqlite3
+__pycache__/
+*.pyc
+.env
 
-# Sistema
-.DS_Store
+# Assinatura do Android — NUNCA subir a chave nem as senhas
+*.keystore
+mobile/android/local.properties
+mobile/android/key.properties

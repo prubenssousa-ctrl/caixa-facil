@@ -52,7 +52,7 @@ void main() {
     });
 
     test('backup de versão mais nova é recusado', () {
-      final text = sample().encode().replaceFirst('"version": 1', '"version": 99');
+      final text = sample().encode().replaceFirst('"version": ${BackupData.currentVersion}', '"version": 99');
       expect(() => BackupData.decode(text), throwsA(isA<FormatException>()));
     });
 

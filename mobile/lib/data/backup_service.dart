@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -7,6 +8,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'backup.dart';
 import 'local_db.dart';
+import 'note_scans.dart';
 import 'repo.dart';
 import 'update_service.dart';
 
@@ -78,11 +80,27 @@ class BackupService {
     for (final table in BackupData.tables) {
       data[table] = await db.query(table);
     }
+    // Imagens das notas digitalizadas vão junto (base64), para a
+    // restauração em outro aparelho não perder nenhuma nota.
+    final files = <String, String>{};
+    for (final row in data[LocalDb.noteScans] ?? const []) {
+      final name = row['file_name'] as String?;
+      if (name == null) continue;
+      try {
+        final file = await NoteScans.instance.fileFor(name);
+        if (await file.exists()) {
+          files[name] = base64Encode(await file.readAsBytes());
+        }
+      } catch (_) {
+        // Nota sem arquivo neste aparelho: metadados vão, imagem não.
+      }
+    }
     return BackupData(
       version: BackupData.currentVersion,
       createdAt: DateTime.now(),
       appVersion: UpdateService.currentVersion,
       data: data,
+      files: files,
     );
   }
 
@@ -175,6 +193,22 @@ class BackupService {
       // Cursores de download não valem para os dados restaurados.
       await txn.delete('sync_meta', where: "key LIKE 'pull_cursor%'");
     });
+    // Imagens das notas: substitui a pasta pelas do backup (o backup de
+    // segurança gerado acima guarda o estado anterior, com as imagens).
+    try {
+      final dir = await NoteScans.instance.notesDir();
+      await for (final e in dir.list()) {
+        if (e is File) await e.delete();
+      }
+      for (final entry in backup.files.entries) {
+        final name = p.basename(entry.key);
+        await File(p.join(dir.path, name))
+            .writeAsBytes(base64Decode(entry.value), flush: true);
+      }
+    } catch (_) {
+      // Dados restaurados; se alguma imagem falhar, a nota aparece
+      // como "imagem neste aparelho indisponível", sem perder o resto.
+    }
     Repo.instance.notify();
   }
 }
