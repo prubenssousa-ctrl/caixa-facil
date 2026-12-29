@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/repo.dart';
 import '../money.dart';
 import 'contacts_page.dart';
+import 'note_scans.dart';
 import 'sale_form.dart';
 import 'widgets.dart';
 
@@ -10,7 +11,8 @@ const _navy = Color(0xFF102A43);
 /// Lista de clientes com o resumo das vendas parceladas de cada um.
 /// Toque abre a ficha do cliente (vendas separadas, parcela a parcela).
 class SalesClientsPage extends StatefulWidget {
-  const SalesClientsPage({super.key});
+  final bool embedded;
+  const SalesClientsPage({super.key, this.embedded = false});
   @override
   State<SalesClientsPage> createState() => _SalesClientsPageState();
 }
@@ -39,43 +41,56 @@ class _SalesClientsPageState extends State<SalesClientsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final openTotal = rows.fold<int>(0, (s, r) => s + (r['open_cents'] as int? ?? 0));
+    final openTotal = rows.fold<int>(
+      0,
+      (s, r) => s + (r['open_cents'] as int? ?? 0),
+    );
     return Scaffold(
-      appBar: AppBar(title: const Text('Clientes e vendas')),
+      appBar: widget.embedded ? null : AppBar(title: const Text('Clientes')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () =>
-            Navigator.push(context, MaterialPageRoute(builder: (_) => const SaleForm())),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const SaleForm()),
+        ),
         icon: const Icon(Icons.add_shopping_cart),
         label: const Text('Nova venda'),
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 96), children: [
-        TextField(
-          decoration: const InputDecoration(
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+        children: [
+          const ScanNoteButton(),
+          const SizedBox(height: 8),
+          TextField(
+            decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search),
-              hintText: 'Buscar cliente',
+              hintText: 'Buscar por nome, telefone ou endereço...',
               border: OutlineInputBorder(),
-              isDense: true),
-          onChanged: (v) {
-            search = v;
-            _load();
-          },
-        ),
-        const SizedBox(height: 8),
-        if (rows.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-            child: Text(
+              isDense: true,
+            ),
+            onChanged: (v) {
+              search = v;
+              _load();
+            },
+          ),
+          const SizedBox(height: 8),
+          if (rows.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+              child: Text(
                 '${rows.length} cliente(s) • A receber nas parcelas: ${formatCents(openTotal)}',
-                style: Theme.of(context).textTheme.titleSmall),
-          ),
-        if (rows.isEmpty)
-          const EmptyState(
-            icon: Icons.people_outline,
-            title: 'Nenhum cliente ainda',
-            subtitle: 'Toque em "Nova venda" para cadastrar o cliente e a primeira venda parcelada.',
-          ),
-        for (final c in rows) _ClientTile(client: c),
-      ]),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+          if (rows.isEmpty)
+            const EmptyState(
+              icon: Icons.people_outline,
+              title: 'Nenhum cliente ainda',
+              subtitle:
+                  'Toque em "Nova venda" para cadastrar o cliente e a primeira venda parcelada.',
+            ),
+          for (final c in rows) _ClientTile(client: c),
+        ],
+      ),
     );
   }
 }
@@ -86,31 +101,44 @@ class _ClientTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sales = client['sales_count'] as int? ?? 0;
     final open = client['open_cents'] as int? ?? 0;
     final overdue = client['overdue_count'] as int? ?? 0;
-    final nextDue = client['next_due'] as String?;
-    final subtitle = [
-      if (sales == 0) 'Sem vendas ainda' else '$sales venda(s)',
-      if (open > 0) 'a receber ${formatCents(open)}',
-      if (nextDue != null) 'próxima parcela ${formatDate(nextDue)}',
-    ].join(' • ');
+    final sales = client['sales_count'] as int? ?? 0;
+    final phone = (client['phone'] as String?) ?? '';
+    final address = (client['address'] as String?) ?? '';
+    final chip = overdue > 0
+        ? StatusChip.overdue()
+        : open > 0
+        ? StatusChip.open()
+        : sales > 0
+        ? StatusChip.paid('quitado')
+        : null;
     return Card(
       child: ListTile(
         onTap: () => Navigator.push(
-            context, MaterialPageRoute(builder: (_) => ClientFilePage(contact: client))),
+          context,
+          MaterialPageRoute(builder: (_) => ClientFilePage(contact: client)),
+        ),
         leading: CircleAvatar(
-            child: Text((client['name'] as String).characters.first.toUpperCase())),
+          child: Text(
+            (client['name'] as String).characters.first.toUpperCase(),
+          ),
+        ),
         title: Text(client['name'] as String),
-        subtitle: Text(subtitle),
-        trailing: overdue > 0
-            ? Chip(
-                label: Text('$overdue vencida(s)'),
-                backgroundColor: const Color(0xFFFDECEA),
-                labelStyle: const TextStyle(color: negativeText, fontWeight: FontWeight.w600),
-                side: BorderSide.none,
-              )
-            : const Icon(Icons.chevron_right),
+        subtitle: Text(
+          '${phone.isEmpty ? 'sem telefone' : phone}\n'
+          '${address.isEmpty ? 'sem endereço' : address}',
+        ),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              formatCents(open),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            ?chip,
+          ],
+        ),
       ),
     );
   }
@@ -159,8 +187,16 @@ class _ClientFilePageState extends State<ClientFilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final name = (summary?['name'] as String?) ?? widget.contact['name'] as String;
-    final phone = (summary?['phone'] as String?) ?? widget.contact['phone'] as String? ?? '';
+    final name =
+        (summary?['name'] as String?) ?? widget.contact['name'] as String;
+    final phone =
+        (summary?['phone'] as String?) ??
+        widget.contact['phone'] as String? ??
+        '';
+    final address =
+        (summary?['address'] as String?) ??
+        widget.contact['address'] as String? ??
+        '';
     final sold = summary?['sold_cents'] as int? ?? 0;
     final paid = summary?['paid_cents'] as int? ?? 0;
     final open = summary?['open_cents'] as int? ?? 0;
@@ -171,49 +207,86 @@ class _ClientFilePageState extends State<ClientFilePage> {
           IconButton(
             tooltip: 'Editar cliente',
             icon: const Icon(Icons.edit_outlined),
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => ContactForm(existing: summary ?? widget.contact))),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) =>
+                    ContactForm(existing: summary ?? widget.contact),
+              ),
+            ),
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (_) => SaleForm(initialContact: summary ?? widget.contact))),
+          context,
+          MaterialPageRoute(
+            builder: (_) => SaleForm(initialContact: summary ?? widget.contact),
+          ),
+        ),
         icon: const Icon(Icons.add_shopping_cart),
         label: const Text('Nova venda'),
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 96), children: [
-        Card(
-          color: _navy,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(name,
-                  style: const TextStyle(
-                      color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-              if (phone.isNotEmpty)
-                Text(phone, style: const TextStyle(color: Colors.white70)),
-            ]),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+        children: [
+          Card(
+            color: _navy,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    phone.isEmpty ? 'sem telefone' : phone,
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                  Text(
+                    address.isEmpty ? 'sem endereço' : address,
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-        Row(children: [
-          Expanded(child: StatTile(label: 'Total vendido', cents: sold)),
-          Expanded(
-              child: StatTile(label: 'Pago', cents: paid, valueColor: positiveText)),
-          Expanded(child: StatTile(label: 'A receber', cents: open)),
-        ]),
-        const SizedBox(height: 8),
-        Text('Vendas', style: Theme.of(context).textTheme.titleMedium),
-        if (sales.isEmpty)
-          const EmptyState(
-            icon: Icons.shopping_bag_outlined,
-            title: 'Nenhuma venda para este cliente',
-            subtitle: 'Toque em "Nova venda" para registrar a primeira compra parcelada.',
+          Row(
+            children: [
+              Expanded(
+                child: StatTile(label: 'Total vendido', cents: sold),
+              ),
+              Expanded(
+                child: StatTile(
+                  label: 'Pago',
+                  cents: paid,
+                  valueColor: positiveText,
+                ),
+              ),
+              Expanded(
+                child: StatTile(label: 'A receber', cents: open),
+              ),
+            ],
           ),
-        for (final s in sales) _SaleTile(sale: s),
-      ]),
+          const SizedBox(height: 8),
+          Text('Vendas', style: Theme.of(context).textTheme.titleMedium),
+          if (sales.isEmpty)
+            const EmptyState(
+              icon: Icons.shopping_bag_outlined,
+              title: 'Nenhuma venda para este cliente',
+              subtitle:
+                  'Toque em "Nova venda" para registrar a primeira compra parcelada.',
+            ),
+          for (final s in sales) _SaleTile(sale: s),
+          NoteScansSection(contactId: contactId, contactName: name),
+        ],
+      ),
     );
   }
 }
@@ -234,23 +307,42 @@ class _SaleTile extends StatelessWidget {
     return Card(
       child: ListTile(
         onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (_) => SaleDetailPage(saleId: sale['client_id'] as String))),
-        leading: Icon(done ? Icons.check_circle : Icons.shopping_bag_outlined,
-            color: done ? positiveText : null),
+          context,
+          MaterialPageRoute(
+            builder: (_) => SaleDetailPage(saleId: sale['client_id'] as String),
+          ),
+        ),
+        leading: Icon(
+          done ? Icons.check_circle : Icons.shopping_bag_outlined,
+          color: done ? positiveText : null,
+        ),
         title: Text('${sale['quantity']}x ${sale['description']}'),
-        subtitle: Text([
-          'vendido em ${formatDate(sale['sold_on'] as String)}',
-          '$paidCount/$count parcelas pagas',
-          if (done) 'quitado' else 'a receber ${formatCents(open)}',
-          if (nextDue != null) 'próxima ${formatDate(nextDue)}',
-        ].join(' • ')),
-        trailing: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text(formatCents(total), style: const TextStyle(fontWeight: FontWeight.bold)),
-          Text('pago ${formatCents(paid)}',
-              style: const TextStyle(color: positiveText, fontSize: 12)),
-        ]),
+        subtitle: Text(
+          [
+            'vendido em ${formatDate(sale['sold_on'] as String)}',
+            if ((sale['down_payment_cents'] as int? ?? 0) > 0)
+              'entrada ${formatCents(sale['down_payment_cents'] as int)}',
+            if (count == 0)
+              'à vista'
+            else
+              '$paidCount/$count parcelas pagas',
+            if (done) 'quitado' else 'a receber ${formatCents(open)}',
+            if (nextDue != null) 'próxima ${formatDate(nextDue)}',
+          ].join(' • '),
+        ),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              formatCents(total),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            Text(
+              'pago ${formatCents(paid)}',
+              style: const TextStyle(color: positiveText, fontSize: 12),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -294,7 +386,9 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
   }
 
   Future<void> _pay(DbRow p) async {
-    final amount = TextEditingController(text: centsToInput(p['amount_cents'] as int));
+    final amount = TextEditingController(
+      text: centsToInput(p['amount_cents'] as int),
+    );
     final formKey = GlobalKey<FormState>();
     var date = DateTime.now();
     final ok = await showDialog<bool>(
@@ -304,43 +398,63 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
           title: Text('Parcela ${p['number']} paga'),
           content: Form(
             key: formKey,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              AmountField(controller: amount, label: 'Valor recebido'),
-              const SizedBox(height: 12),
-              DateField(label: 'Data do pagamento', value: date,
-                  onChanged: (d) => setLocal(() => date = d)),
-            ]),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AmountField(controller: amount, label: 'Valor recebido'),
+                const SizedBox(height: 12),
+                DateField(
+                  label: 'Data do pagamento',
+                  value: date,
+                  onChanged: (d) => setLocal(() => date = d),
+                ),
+              ],
+            ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
             FilledButton(
-                onPressed: () {
-                  if (formKey.currentState!.validate()) Navigator.pop(ctx, true);
-                },
-                child: const Text('Confirmar')),
+              onPressed: () {
+                if (formKey.currentState!.validate()) Navigator.pop(ctx, true);
+              },
+              child: const Text('Confirmar'),
+            ),
           ],
         ),
       ),
     );
     if (ok == true) {
-      await Repo.instance
-          .payInstallment(p, paidOn: date, amountCents: parseAmountToCents(amount.text));
-      if (mounted) showMessage(context, 'Parcela ${p['number']} registrada como paga.');
+      await Repo.instance.payInstallment(
+        p,
+        paidOn: date,
+        amountCents: parseAmountToCents(amount.text),
+      );
+      if (mounted)
+        showMessage(context, 'Parcela ${p['number']} registrada como paga.');
     }
   }
 
   Future<void> _undo(DbRow p) async {
-    if (!await confirm(context, 'Desfazer pagamento?',
-        'A parcela ${p['number']} volta para pendente e o lançamento de entrada é excluído.',
-        action: 'Desfazer')) {
+    if (!await confirm(
+      context,
+      'Desfazer pagamento?',
+      'A parcela ${p['number']} volta para pendente e o lançamento de entrada é excluído.',
+      action: 'Desfazer',
+    )) {
       return;
     }
     await Repo.instance.reopenInstallment(p);
   }
 
   Future<void> _deleteSale() async {
-    if (!await confirm(context, 'Excluir venda?',
-        'A venda, as parcelas, as contas a receber e os lançamentos das parcelas pagas serão excluídos.')) {
+    if (!await confirm(
+      context,
+      'Excluir venda?',
+      'A venda, as parcelas, as contas a receber e os lançamentos das parcelas pagas serão excluídos.',
+    )) {
       return;
     }
     await Repo.instance.deleteSale(widget.saleId);
@@ -356,52 +470,83 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
         actions: [
           if (s != null)
             IconButton(
-                tooltip: 'Excluir venda',
-                onPressed: _deleteSale,
-                icon: const Icon(Icons.delete_outline)),
+              tooltip: 'Excluir venda',
+              onPressed: _deleteSale,
+              icon: const Icon(Icons.delete_outline),
+            ),
         ],
       ),
       body: s == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 32), children: [
-              Text((s['contact_name'] as String?) ?? 'Cliente',
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Text(
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+              children: [
+                Text(
+                  (s['contact_name'] as String?) ?? 'Cliente',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
                   '${s['quantity']}x ${s['description']} · vendido em ${formatDate(s['sold_on'] as String)}',
-                  style: Theme.of(context).textTheme.bodyMedium),
-              const SizedBox(height: 12),
-              Row(children: [
-                Expanded(
-                    child: _TotalCard(
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _TotalCard(
                         label: 'TOTAL DA VENDA',
                         cents: s['total_cents'] as int,
-                        accent: _navy)),
-                Expanded(
-                    child: _TotalCard(
+                        accent: _navy,
+                      ),
+                    ),
+                    Expanded(
+                      child: _TotalCard(
                         label: 'PAGO',
                         cents: s['paid_cents'] as int? ?? 0,
-                        accent: positiveText)),
-              ]),
-              if ((s['open_cents'] as int? ?? 0) > 0)
+                        accent: positiveText,
+                      ),
+                    ),
+                  ],
+                ),
                 Padding(
                   padding: const EdgeInsets.only(top: 4, left: 4),
-                  child: Text('A receber: ${formatCents(s['open_cents'] as int)}',
-                      style: Theme.of(context).textTheme.titleSmall),
+                  child: Text(
+                    [
+                      if ((s['down_payment_cents'] as int? ?? 0) > 0)
+                        'Entrada paga na compra: ${formatCents(s['down_payment_cents'] as int)}',
+                      if ((s['open_cents'] as int? ?? 0) > 0)
+                        'Falta receber: ${formatCents(s['open_cents'] as int)}'
+                      else
+                        'Quitado',
+                    ].join(' · '),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
                 ),
-              const SizedBox(height: 16),
-              const Text('PARCELAS',
-                  style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.2)),
-              const SizedBox(height: 4),
-              for (final p in installments) _InstallmentTile(
-                installment: p,
-                onPay: () => _pay(p),
-                onUndo: () => _undo(p),
-              ),
-            ]),
+                const SizedBox(height: 16),
+                Text(
+                  installments.isEmpty ? 'SEM PARCELAS (À VISTA)' : 'PARCELAS',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                for (final p in installments)
+                  _InstallmentTile(
+                    installment: p,
+                    onPay: () => _pay(p),
+                    onUndo: () => _undo(p),
+                  ),
+                NoteScansSection(
+                  contactId: s['contact_id'] as String?,
+                  saleId: widget.saleId,
+                  contactName: s['contact_name'] as String?,
+                ),
+              ],
+            ),
     );
   }
 }
@@ -410,36 +555,50 @@ class _TotalCard extends StatelessWidget {
   final String label;
   final int cents;
   final Color accent;
-  const _TotalCard({required this.label, required this.cents, required this.accent});
+  const _TotalCard({
+    required this.label,
+    required this.cents,
+    required this.accent,
+  });
 
   @override
   Widget build(BuildContext context) => Card(
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: accent, width: 4)),
-            borderRadius: BorderRadius.circular(12),
+    child: Container(
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: accent, width: 4)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              letterSpacing: 0.8,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(letterSpacing: 0.8, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 6),
-            Text(formatCents(cents),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
-          ]),
-        ),
-      );
+          const SizedBox(height: 6),
+          Text(
+            formatCents(cents),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _InstallmentTile extends StatelessWidget {
   final DbRow installment;
   final VoidCallback onPay;
   final VoidCallback onUndo;
-  const _InstallmentTile(
-      {required this.installment, required this.onPay, required this.onUndo});
+  const _InstallmentTile({
+    required this.installment,
+    required this.onPay,
+    required this.onUndo,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -457,40 +616,56 @@ class _InstallmentTile extends StatelessWidget {
           backgroundColor: paid
               ? const Color(0xFFE3F4E5)
               : (overdue ? const Color(0xFFFDECEA) : null),
-          child: Text('${p['number']}',
-              style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: paid ? positiveText : (overdue ? negativeText : null))),
-        ),
-        title: Text(formatCents(p['amount_cents'] as int),
-            style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(dueText,
-            style: overdue
-                ? const TextStyle(color: negativeText, fontWeight: FontWeight.w600)
-                : null),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          Chip(
-            label: Text(paid ? 'pago' : 'pendente'),
-            backgroundColor: paid ? const Color(0xFFE3F4E5) : const Color(0xFFFFF4D6),
-            labelStyle: TextStyle(
-                color: paid ? positiveText : const Color(0xFF8A6D00),
-                fontWeight: FontWeight.w600),
-            side: BorderSide.none,
+          child: Text(
+            '${p['number']}',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: paid ? positiveText : (overdue ? negativeText : null),
+            ),
           ),
-          const SizedBox(width: 8),
-          paid
-              ? IconButton.filled(
-                  tooltip: 'Desfazer pagamento',
-                  onPressed: onUndo,
-                  style: IconButton.styleFrom(backgroundColor: positiveText),
-                  icon: const Icon(Icons.check, color: Colors.white),
+        ),
+        title: Text(
+          formatCents(p['amount_cents'] as int),
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          dueText,
+          style: overdue
+              ? const TextStyle(
+                  color: negativeText,
+                  fontWeight: FontWeight.w600,
                 )
-              : IconButton.outlined(
-                  tooltip: 'Marcar como paga',
-                  onPressed: onPay,
-                  icon: const Icon(Icons.check),
-                ),
-        ]),
+              : null,
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Chip(
+              label: Text(paid ? 'pago' : 'pendente'),
+              backgroundColor: paid
+                  ? const Color(0xFFE3F4E5)
+                  : const Color(0xFFFFF4D6),
+              labelStyle: TextStyle(
+                color: paid ? positiveText : const Color(0xFF8A6D00),
+                fontWeight: FontWeight.w600,
+              ),
+              side: BorderSide.none,
+            ),
+            const SizedBox(width: 8),
+            paid
+                ? IconButton.filled(
+                    tooltip: 'Desfazer pagamento',
+                    onPressed: onUndo,
+                    style: IconButton.styleFrom(backgroundColor: positiveText),
+                    icon: const Icon(Icons.check, color: Colors.white),
+                  )
+                : IconButton.outlined(
+                    tooltip: 'Marcar como paga',
+                    onPressed: onPay,
+                    icon: const Icon(Icons.check),
+                  ),
+          ],
+        ),
       ),
     );
   }

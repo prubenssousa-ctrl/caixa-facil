@@ -67,7 +67,9 @@ class MonthSelector extends StatelessWidget {
 class AmountField extends StatelessWidget {
   final TextEditingController controller;
   final String label;
-  const AmountField({super.key, required this.controller, this.label = 'Valor (ex.: 125,50)'});
+  final bool allowZero;
+  const AmountField(
+      {super.key, required this.controller, this.label = 'Valor (ex.: 125,50)', this.allowZero = false});
 
   @override
   Widget build(BuildContext context) => TextFormField(
@@ -76,7 +78,7 @@ class AmountField extends StatelessWidget {
         decoration: InputDecoration(labelText: label, prefixText: 'R\$ ', border: const OutlineInputBorder()),
         validator: (v) {
           final cents = parseAmountToCents(v ?? '');
-          if (cents == null || cents <= 0) return 'Informe um valor válido';
+          if (cents == null || cents < 0 || (cents == 0 && !allowZero)) return 'Informe um valor válido';
           if (cents > maxAmountCents) return 'Valor muito alto';
           return null;
         },
@@ -244,4 +246,31 @@ class EmptyState extends StatelessWidget {
 String syncLabel(DbRow row) {
   if (row['sync_error'] != null) return 'Recusado pelo servidor';
   return row['sync_status'] == 'synced' ? 'Sincronizado' : 'Pendente';
+}
+
+
+/// Selo de status (em aberto, atrasado, quitada, estoque baixo...).
+class StatusChip extends StatelessWidget {
+  final String label;
+  final Color background;
+  final Color foreground;
+  const StatusChip({super.key, required this.label, required this.background, required this.foreground});
+
+  factory StatusChip.open() => const StatusChip(
+      label: 'em aberto', background: Color(0xFFFFF4D6), foreground: Color(0xFF8A6D00));
+  factory StatusChip.overdue() => const StatusChip(
+      label: 'atrasado', background: Color(0xFFFDECEA), foreground: negativeText);
+  factory StatusChip.paid(String label) => StatusChip(
+      label: label, background: const Color(0xFFE3F4E5), foreground: positiveText);
+  factory StatusChip.pending() => const StatusChip(
+      label: 'pendente', background: Color(0xFFFFF4D6), foreground: Color(0xFF8A6D00));
+
+  @override
+  Widget build(BuildContext context) => Chip(
+        label: Text(label),
+        backgroundColor: background,
+        labelStyle: TextStyle(color: foreground, fontSize: 11, fontWeight: FontWeight.w600),
+        side: BorderSide.none,
+        visualDensity: VisualDensity.compact,
+      );
 }

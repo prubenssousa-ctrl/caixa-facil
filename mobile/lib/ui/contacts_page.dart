@@ -50,7 +50,7 @@ class _ContactsPageState extends State<ContactsPage> {
           const SizedBox(height: 8),
           TextField(
             decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search), hintText: 'Buscar nome ou CPF/CNPJ', border: OutlineInputBorder(), isDense: true),
+                prefixIcon: Icon(Icons.search), hintText: 'Buscar nome, CPF/CNPJ, telefone ou endereço', border: OutlineInputBorder(), isDense: true),
             onChanged: (v) { search = v; _load(); },
           ),
           const SizedBox(height: 8),
@@ -70,6 +70,9 @@ class _ContactsPageState extends State<ContactsPage> {
                 subtitle: Text([
                   kindLabels[c['kind']] ?? '',
                   if ((c['phone'] as String).isNotEmpty) c['phone'],
+                  ((c['address'] as String?) ?? '').isEmpty
+                      ? 'sem endereço'
+                      : c['address'],
                 ].join(' • ')),
               ),
             ),
@@ -89,6 +92,7 @@ class _ContactFormState extends State<ContactForm> {
   final name = TextEditingController();
   final document = TextEditingController();
   final phone = TextEditingController();
+  final address = TextEditingController();
   final email = TextEditingController();
   final notes = TextEditingController();
   String kind = 'customer';
@@ -107,6 +111,7 @@ class _ContactFormState extends State<ContactForm> {
       kind = e['kind'] as String;
       document.text = e['document'] as String;
       phone.text = e['phone'] as String;
+      address.text = (e['address'] as String?) ?? '';
       email.text = e['email'] as String;
       notes.text = e['notes'] as String;
       _loadSummary(e['client_id'] as String);
@@ -122,7 +127,7 @@ class _ContactFormState extends State<ContactForm> {
 
   @override
   void dispose() {
-    for (final c in [name, document, phone, email, notes]) {
+    for (final c in [name, document, phone, address, email, notes]) {
       c.dispose();
     }
     super.dispose();
@@ -139,6 +144,7 @@ class _ContactFormState extends State<ContactForm> {
         'kind': kind,
         'document': document.text.trim(),
         'phone': phone.text.trim(),
+        'address': address.text.trim(),
         'email': email.text.trim(),
         'notes': notes.text.trim(),
       });
@@ -204,6 +210,16 @@ class _ContactFormState extends State<ContactForm> {
                 maxLength: 30,
                 keyboardType: TextInputType.phone,
                 decoration: const InputDecoration(labelText: 'Telefone (opcional)', border: OutlineInputBorder())),
+            const SizedBox(height: 4),
+            TextFormField(
+                controller: address,
+                maxLength: 200,
+                maxLines: 2,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                    labelText: 'Endereço (opcional)',
+                    hintText: 'Rua, número, bairro, cidade',
+                    border: OutlineInputBorder())),
             const SizedBox(height: 4),
             TextFormField(
                 controller: email,

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:math';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../money.dart';
@@ -19,7 +20,12 @@ class _Entity {
   final List<String> fields;
   final Set<String> bools;
   final bool hasCreatedAt;
-  const _Entity(this.endpoint, this.table, this.fields, {this.bools = const {}, this.hasCreatedAt = false});
+
+  /// Colunas de dinheiro: nome local (centavos) -> nome na API (decimal).
+  /// Valores nulos (ex.: custo desconhecido) viajam como null.
+  final Map<String, String> money;
+  const _Entity(this.endpoint, this.table, this.fields,
+      {this.bools = const {}, this.hasCreatedAt = false, this.money = const {'amount_cents': 'amount'}});
 
   Map<String, Object?> toPayload(Map<String, Object?> row) {
     final out = <String, Object?>{
@@ -28,8 +34,10 @@ class _Entity {
       'deleted': row['deleted'] == 1,
     };
     for (final f in fields) {
-      if (f == 'amount_cents') {
-        out['amount'] = centsToDecimalString(row[f] as int);
+      final apiName = money[f];
+      if (apiName != null) {
+        final cents = row[f] as int?;
+        out[apiName] = cents == null ? null : centsToDecimalString(cents);
       } else if (bools.contains(f)) {
         out[f] = row[f] == 1;
       } else {
@@ -48,14 +56,20 @@ class _Entity {
       'sync_error': null,
     };
     for (final f in fields) {
-      if (f == 'amount_cents') {
-        final cents = decimalStringToCents(t['amount'].toString());
-        if (cents == null) throw FormatException('Valor inválido do servidor: ${t['amount']}');
-        row[f] = cents;
+      final apiName = money[f];
+      if (apiName != null) {
+        final value = t[apiName];
+        if (value == null) {
+          row[f] = null;
+        } else {
+          final cents = decimalStringToCents(value.toString());
+          if (cents == null) throw FormatException('Valor inválido do servidor: $value');
+          row[f] = cents;
+        }
       } else if (bools.contains(f)) {
         row[f] = t[f] == true ? 1 : 0;
       } else {
-        row[f] = t[f] ?? (f == 'notes' ? '' : null);
+        row[f] = t[f] ?? (f == 'notes' || f == 'address' ? '' : null);
       }
     }
     if (hasCreatedAt) row['created_at'] = t['created_at'] ?? LocalDb.nowStamp();
@@ -63,9 +77,12 @@ class _Entity {
   }
 }
 
-/// Ordem importa: quem é referenciado vem antes (contato -> despesa fixa -> lançamento -> conta).
+/// Ordem importa: quem é referenciado vem antes
+/// (contato/produto -> fixa -> lançamento -> conta -> venda -> parcela).
 const _entities = [
-  _Entity('contacts', LocalDb.contacts, ['name', 'kind', 'document', 'phone', 'email', 'notes']),
+  _Entity('contacts', LocalDb.contacts, ['name', 'kind', 'document', 'phone', 'address', 'email', 'notes']),
+  _Entity('products', LocalDb.products, ['name', 'cost_cents', 'price_cents', 'stock', 'min_stock', 'notes'],
+      money: {'cost_cents': 'cost', 'price_cents': 'price'}),
   _Entity('recurring-expenses', LocalDb.recurring, [
     'description', 'amount_cents', 'transaction_type', 'account_name', 'category_name', 'contact_id',
     'day_of_month', 'start_date', 'end_date', 'auto_post', 'active', 'notes',
@@ -78,6 +95,18 @@ const _entities = [
     'kind', 'description', 'amount_cents', 'due_date', 'account_name', 'category_name', 'contact_id',
     'recurring_id', 'transaction_id', 'status', 'paid_on', 'notes',
   ]),
+  _Entity('sales', LocalDb.sales, [
+    'contact_id', 'description', 'quantity', 'total_cents', 'sold_on', 'installments_count',
+    'first_due_date', 'due_day', 'account_name', 'category_name', 'notes', 'product_id',
+    'cost_cents', 'down_payment_cents', 'down_payment_transaction_id',
+  ], money: {'total_cents': 'total', 'cost_cents': 'cost', 'down_payment_cents': 'down_payment'}),
+  _Entity('note-scans', LocalDb.noteScans, [
+    'contact_id', 'sale_id', 'file_name', 'title', 'notes',
+  ], money: {}, hasCreatedAt: true),
+  _Entity('installments', LocalDb.installments, [
+    'sale_id', 'contact_id', 'number', 'amount_cents', 'due_date', 'status', 'paid_on',
+    'paid_cents', 'bill_id', 'transaction_id',
+  ], money: {'amount_cents': 'amount', 'paid_cents': 'paid'}),
 ];
 
 /// Sincronização em duas etapas, para cada entidade:
@@ -166,3 +195,15 @@ class SyncService {
     return parts.isEmpty ? 'Tudo sincronizado.' : parts.join(' ');
   }
 }
+
+/// Só para testes: conversão local <-> API de uma entidade pelo nome do endpoint.
+@visibleForTesting
+({Map<String, Object?> Function(Map<String, Object?>) toPayload,
+  Map<String, Object?> Function(Map<String, dynamic>) fromPayload}) syncEntityForTest(String endpoint) {
+  final e = _entities.firstWhere((x) => x.endpoint == endpoint);
+  return (toPayload: e.toPayload, fromPayload: e.fromPayload);
+}
+
+/// Só para testes: endpoints sincronizados, na ordem de envio.
+@visibleForTesting
+List<String> get syncEndpointsForTest => [for (final e in _entities) e.endpoint];

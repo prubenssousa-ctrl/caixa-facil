@@ -74,3 +74,22 @@ int openInstallmentsTotal(Iterable<Map<String, Object?>> installments) {
   }
   return total;
 }
+
+/// Plano de uma venda com entrada: a entrada é paga na hora e só o
+/// restante (total − entrada) é parcelado. Entrada + parcelas somam
+/// exatamente o total. Entrada igual ao total = venda à vista (0 parcelas).
+List<PlannedInstallment> planSaleInstallments({
+  required int totalCents,
+  required int downPaymentCents,
+  required int count,
+  required DateTime firstDue,
+}) {
+  if (downPaymentCents < 0 || downPaymentCents > totalCents) {
+    throw ArgumentError.value(
+        downPaymentCents, 'downPaymentCents', 'entrada fora do total da venda');
+  }
+  final remaining = totalCents - downPaymentCents;
+  if (remaining == 0) return const [];
+  return planInstallments(
+      totalCents: remaining, count: count, firstDue: firstDue);
+}

@@ -12,6 +12,7 @@ class _LoginPageState extends State<LoginPage> {
   final username = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
+  final server = TextEditingController();
   bool creating = false;
   bool busy = false;
   String? error;
@@ -21,11 +22,21 @@ class _LoginPageState extends State<LoginPage> {
     username.dispose();
     email.dispose();
     password.dispose();
+    server.dispose();
     super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    AuthService.instance.serverUrl().then((url) {
+      if (mounted) server.text = url;
+    });
   }
 
   Future<void> _submit() async {
     if (!formKey.currentState!.validate()) return;
+    await AuthService.instance.setServerUrl(server.text);
     setState(() { busy = true; error = null; });
     try {
       if (creating) {
@@ -79,6 +90,27 @@ class _LoginPageState extends State<LoginPage> {
             TextButton(
                 onPressed: busy ? null : () => setState(() { creating = !creating; error = null; }),
                 child: Text(creating ? 'Já tenho conta' : 'Criar uma conta')),
+            const SizedBox(height: 24),
+            const Text('Os dois aparelhos entram com o mesmo usuário e senha '
+                'para enxergar os mesmos dados da loja.'),
+            const SizedBox(height: 12),
+            TextFormField(
+                controller: server,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: const InputDecoration(
+                    labelText: 'Servidor (https://...)',
+                    helperText: 'Endereço do servidor de sincronização',
+                    border: OutlineInputBorder()),
+                validator: (v) {
+                  final url = (v ?? '').trim();
+                  if (url.isEmpty) return 'Informe o endereço do servidor';
+                  final uri = Uri.tryParse(url);
+                  if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+                    return 'Endereço inválido (ex.: https://caixa.exemplo.com)';
+                  }
+                  return null;
+                }),
           ]),
         ),
       );
