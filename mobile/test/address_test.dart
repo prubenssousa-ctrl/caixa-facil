@@ -125,6 +125,10 @@ void main() {
         )''');
       await db.execute(
           'CREATE TABLE sales_local(client_id TEXT PRIMARY KEY)');
+      await db.execute(
+          'CREATE TABLE installments_local(client_id TEXT PRIMARY KEY)');
+      await db.execute(
+          'CREATE TABLE bills_local(client_id TEXT PRIMARY KEY)');
       await db.insert('contacts_local', {
         'client_id': 'old1',
         'name': 'Cliente Antigo Exemplo',
@@ -137,7 +141,7 @@ void main() {
     final db = await LocalDb.instance.database;
     final version =
         (await db.rawQuery('PRAGMA user_version')).single.values.single;
-    expect(version, 9);
+    expect(version, 10);
     final rows = await db.query(LocalDb.contacts);
     expect(rows.single['name'], 'Cliente Antigo Exemplo');
     expect(rows.single['phone'], '89988887777');

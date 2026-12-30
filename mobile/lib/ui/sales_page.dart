@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/payment_method.dart';
 import '../data/repo.dart';
 import '../money.dart';
 import 'contacts_page.dart';
@@ -320,12 +321,13 @@ class _SaleTile extends StatelessWidget {
         subtitle: Text(
           [
             'vendido em ${formatDate(sale['sold_on'] as String)}',
+            if (paymentMethodLabel(
+              sale['payment_method'] as String?,
+            ).isNotEmpty)
+              paymentMethodLabel(sale['payment_method'] as String?),
             if ((sale['down_payment_cents'] as int? ?? 0) > 0)
               'entrada ${formatCents(sale['down_payment_cents'] as int)}',
-            if (count == 0)
-              'à vista'
-            else
-              '$paidCount/$count parcelas pagas',
+            if (count == 0) 'à vista' else '$paidCount/$count parcelas pagas',
             if (done) 'quitado' else 'a receber ${formatCents(open)}',
             if (nextDue != null) 'próxima ${formatDate(nextDue)}',
           ].join(' • '),
@@ -391,6 +393,8 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     );
     final formKey = GlobalKey<FormState>();
     var date = DateTime.now();
+    // Padrão herdado da venda (Pix se a venda é a prazo/antiga).
+    var method = defaultReceiptMethod(sale?['payment_method'] as String?);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -400,8 +404,16 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
             key: formKey,
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AmountField(controller: amount, label: 'Valor recebido'),
+                const SizedBox(height: 12),
+                PaymentMethodChips(
+                  label: 'Recebeu como?',
+                  value: method,
+                  receiptOnly: true,
+                  onChanged: (v) => setLocal(() => method = v),
+                ),
                 const SizedBox(height: 12),
                 DateField(
                   label: 'Data do pagamento',
@@ -431,6 +443,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
         p,
         paidOn: date,
         amountCents: parseAmountToCents(amount.text),
+        paymentMethod: method,
       );
       if (mounted)
         showMessage(context, 'Parcela ${p['number']} registrada como paga.');
@@ -489,7 +502,14 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${s['quantity']}x ${s['description']} · vendido em ${formatDate(s['sold_on'] as String)}',
+                  [
+                    '${s['quantity']}x ${s['description']}',
+                    'vendido em ${formatDate(s['sold_on'] as String)}',
+                    if (paymentMethodLabel(
+                      s['payment_method'] as String?,
+                    ).isNotEmpty)
+                      paymentMethodLabel(s['payment_method'] as String?),
+                  ].join(' · '),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 12),
@@ -516,7 +536,8 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
                   child: Text(
                     [
                       if ((s['down_payment_cents'] as int? ?? 0) > 0)
-                        'Entrada paga na compra: ${formatCents(s['down_payment_cents'] as int)}',
+                        'Entrada paga na compra: ${formatCents(s['down_payment_cents'] as int)}'
+                            '${paymentMethodLabel(s['down_payment_method'] as String?).isEmpty ? '' : ' no ${paymentMethodLabel(s['down_payment_method'] as String?)}'}',
                       if ((s['open_cents'] as int? ?? 0) > 0)
                         'Falta receber: ${formatCents(s['open_cents'] as int)}'
                       else
@@ -607,8 +628,9 @@ class _InstallmentTile extends StatelessWidget {
     final today = dateOnly(DateTime.now());
     final due = DateTime.parse(p['due_date'] as String);
     final overdue = !paid && due.isBefore(today);
+    final paidMethod = paymentMethodLabel(p['payment_method'] as String?);
     final dueText = paid
-        ? 'vence ${formatDate(p['due_date'] as String)} · pago em ${formatDate(p['paid_on'] as String?)}'
+        ? 'vence ${formatDate(p['due_date'] as String)} · pago em ${formatDate(p['paid_on'] as String?)}${paidMethod.isEmpty ? '' : ' no $paidMethod'}'
         : 'vence ${formatDate(p['due_date'] as String)}${overdue ? ' · vencida' : ''}';
     return Card(
       child: ListTile(

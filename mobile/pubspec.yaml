@@ -8,7 +8,7 @@ description: "Caixa Fácil — controle de caixa offline-first: lançamentos, ve
 # Versão 1.4.0 = painel da loja: dashboard, produtos/estoque, vendas com
 # filtros, fila de cobrança e caixa (modelo das fotos enviado pelo Pedro).
 publish_to: 'none'
-version: 1.6.1+8
+version: 1.7.0+9
 
 environment:
   sdk: ^3.12.0

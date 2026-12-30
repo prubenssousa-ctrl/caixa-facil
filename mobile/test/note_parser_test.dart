@@ -112,7 +112,7 @@ Entrada de 500,00
         files: {'nota-1.jpg': img},
       );
       final decoded = BackupData.decode(backup.encode());
-      expect(decoded.version, 5);
+      expect(decoded.version, 6);
       expect(decoded.files['nota-1.jpg'], img);
       expect(decoded.data['note_scans_local']!.length, 1);
 

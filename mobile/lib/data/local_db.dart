@@ -61,7 +61,7 @@ class LocalDb {
         _testPath ?? join(await getDatabasesPath(), 'caixa_facil.db');
     return openDatabase(
       pathDb,
-      version: 9,
+      version: 10,
       onCreate: (db, version) async {
         await db.execute(_txV2);
         await _migrate(db, 2);
@@ -267,6 +267,24 @@ class LocalDb {
       );
       await db.execute(
         'CREATE INDEX note_scans_sale_idx ON note_scans_local(sale_id)',
+      );
+    }
+    if (from < 10) {
+      // Forma de pagamento (pedido do Pedro em 30/12/2026): cartão, Pix,
+      // a prazo ou dinheiro. Fica na venda, na entrada e em cada parcela
+      // recebida (e na conta a receber ligada). Registros antigos ficam
+      // com forma vazia (não informada); nada é perdido na migração.
+      await db.execute(
+        "ALTER TABLE sales_local ADD COLUMN payment_method TEXT NOT NULL DEFAULT ''",
+      );
+      await db.execute(
+        "ALTER TABLE sales_local ADD COLUMN down_payment_method TEXT NOT NULL DEFAULT ''",
+      );
+      await db.execute(
+        "ALTER TABLE installments_local ADD COLUMN payment_method TEXT NOT NULL DEFAULT ''",
+      );
+      await db.execute(
+        "ALTER TABLE bills_local ADD COLUMN payment_method TEXT NOT NULL DEFAULT ''",
       );
     }
   }

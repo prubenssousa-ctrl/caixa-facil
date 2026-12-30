@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import 'dashboard.dart';
 import 'installments.dart';
 import 'local_db.dart';
+import 'payment_method.dart';
 
 const defaultAccount = 'Minha carteira';
 final _ymd = DateFormat('yyyy-MM-dd');
@@ -128,6 +129,7 @@ class Repo {
           'status': 'open',
           'paid_on': null,
           'transaction_id': null,
+          'payment_method': '',
         }, txn: txn);
         await _syncInstallmentForBill(
           txn,
@@ -136,6 +138,7 @@ class Repo {
           paidOn: null,
           paidCents: null,
           transactionId: null,
+          paymentMethod: '',
         );
       }
     });
@@ -151,6 +154,7 @@ class Repo {
     required String? paidOn,
     required int? paidCents,
     required String? transactionId,
+    String paymentMethod = '',
   }) async {
     final rows = await txn.query(
       LocalDb.installments,
@@ -164,6 +168,7 @@ class Repo {
         'paid_on': paidOn,
         'paid_cents': paidCents,
         'transaction_id': transactionId,
+        'payment_method': paymentMethod,
       }, txn: txn);
     }
   }
@@ -192,7 +197,9 @@ class Repo {
       args.add(kind);
     }
     if (search != null && search.trim().isNotEmpty) {
-      where.add('(name LIKE ? OR document LIKE ? OR phone LIKE ? OR address LIKE ?)');
+      where.add(
+        '(name LIKE ? OR document LIKE ? OR phone LIKE ? OR address LIKE ?)',
+      );
       final q = '%${search.trim()}%';
       args
         ..add(q)
@@ -349,6 +356,9 @@ class Repo {
     int? amountCents,
     String? txId,
     DatabaseExecutor? txn,
+
+    /// Forma do recebimento/pagamento (Pix/cartão/dinheiro); '' = não informada.
+    String paymentMethod = '',
   }) async {
     Future<String> run(DatabaseExecutor t) async {
       final id = txId ?? newId();
@@ -370,6 +380,7 @@ class Repo {
         'status': 'paid',
         'paid_on': ymd(paidOn),
         'transaction_id': id,
+        'payment_method': paymentMethod,
       }, txn: t);
       await _syncInstallmentForBill(
         t,
@@ -378,6 +389,7 @@ class Repo {
         paidOn: ymd(paidOn),
         paidCents: cents,
         transactionId: id,
+        paymentMethod: paymentMethod,
       );
       return id;
     }
@@ -401,6 +413,7 @@ class Repo {
         'status': 'open',
         'paid_on': null,
         'transaction_id': null,
+        'payment_method': '',
       }, txn: t);
       await _syncInstallmentForBill(
         t,
@@ -409,6 +422,7 @@ class Repo {
         paidOn: null,
         paidCents: null,
         transactionId: null,
+        paymentMethod: '',
       );
     }
 
@@ -715,6 +729,12 @@ class Repo {
     String? productId,
     int? costCents,
     int downPaymentCents = 0,
+
+    /// Forma da venda: 'a_prazo', 'pix', 'cartao', 'dinheiro' ('' = antiga).
+    String paymentMethod = '',
+
+    /// Forma da entrada; vazia com entrada > 0 herda da venda (ou Pix).
+    String downPaymentMethod = '',
   }) async {
     // Entrada paga na hora: só o restante vira parcela. Entrada igual ao
     // total é venda à vista (nenhuma parcela, já nasce quitada).
@@ -726,6 +746,11 @@ class Repo {
     );
     final effectiveCount = plan.length;
     final downTxId = downPaymentCents > 0 ? newId() : null;
+    final effectiveDownMethod = downPaymentCents <= 0
+        ? ''
+        : (isReceiptMethod(downPaymentMethod)
+              ? downPaymentMethod
+              : defaultReceiptMethod(paymentMethod));
     final saleId = newId();
     final db = await _database;
     await db.transaction((txn) async {
@@ -746,6 +771,8 @@ class Repo {
         'cost_cents': costCents,
         'down_payment_cents': downPaymentCents,
         'down_payment_transaction_id': downTxId,
+        'payment_method': paymentMethod,
+        'down_payment_method': effectiveDownMethod,
       }, txn: txn);
       if (downTxId != null) {
         // Entrada entra no caixa na data da venda. Não vira conta a
@@ -791,6 +818,7 @@ class Repo {
           'status': 'open',
           'paid_on': null,
           'notes': notes,
+          'payment_method': '',
         }, txn: txn);
         await _db.save(LocalDb.installments, {
           'client_id': newId(),
@@ -804,6 +832,7 @@ class Repo {
           'paid_cents': null,
           'bill_id': billId,
           'transaction_id': null,
+          'payment_method': '',
         }, txn: txn);
       }
     });
@@ -817,13 +846,21 @@ class Repo {
     DbRow installment, {
     required DateTime paidOn,
     int? amountCents,
+
+    /// Forma do recebimento (Pix/cartão/dinheiro); '' = não informada.
+    String paymentMethod = '',
   }) async {
     final billId = installment['bill_id'] as String?;
     final db = await _database;
     if (billId != null) {
       final bill = await _db.byId(LocalDb.bills, billId);
       if (bill != null && bill['deleted'] == 0) {
-        await payBill(bill, paidOn: paidOn, amountCents: amountCents);
+        await payBill(
+          bill,
+          paidOn: paidOn,
+          amountCents: amountCents,
+          paymentMethod: paymentMethod,
+        );
         return;
       }
     }
@@ -849,6 +886,7 @@ class Repo {
         'paid_on': ymd(paidOn),
         'paid_cents': cents,
         'transaction_id': txId,
+        'payment_method': paymentMethod,
       }, txn: txn);
     });
     notify();
@@ -875,6 +913,7 @@ class Repo {
         'paid_on': null,
         'paid_cents': null,
         'transaction_id': null,
+        'payment_method': '',
       }, txn: txn);
     });
     notify();
@@ -1016,7 +1055,8 @@ class Repo {
     final rows = await (await _database).rawQuery(
       '''
       SELECT p.*, c.name AS contact_name, c.phone AS contact_phone,
-        s.description AS product, s.quantity AS quantity
+        s.description AS product, s.quantity AS quantity,
+        s.payment_method AS sale_payment_method
       FROM installments_local p
       JOIN contacts_local c ON c.client_id = p.contact_id AND c.deleted = 0
       LEFT JOIN sales_local s ON s.client_id = p.sale_id AND s.deleted = 0

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/dashboard.dart';
+import '../data/payment_method.dart';
 import '../data/repo.dart';
 import '../money.dart';
 import 'collection_page.dart';
@@ -284,6 +285,58 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
+            if (c.recebidoPorForma.isNotEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'RECEBIDO POR FORMA DE PAGAMENTO',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          letterSpacing: 0.6,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final m in receiptPaymentMethods)
+                        if ((c.recebidoPorForma[m.$1] ?? 0) != 0)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(m.$2),
+                                Text(
+                                  formatCents(c.recebidoPorForma[m.$1]!),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      if ((c.recebidoPorForma[''] ?? 0) != 0)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text('Sem forma informada'),
+                              Text(
+                                formatCents(c.recebidoPorForma['']!),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
           ],
           const SizedBox(height: 12),
           Text(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/dashboard.dart';
+import '../data/payment_method.dart';
 import '../data/repo.dart';
 import '../money.dart';
 import 'note_scans.dart';
@@ -119,7 +120,14 @@ class _SaleRow extends StatelessWidget {
         ),
         title: Text((sale['contact_name'] as String?) ?? 'Cliente'),
         subtitle: Text(
-          '${sale['quantity']}x ${sale['description']} · ${formatDate(sale['sold_on'] as String)}',
+          [
+            '${sale['quantity']}x ${sale['description']}',
+            formatDate(sale['sold_on'] as String),
+            if (paymentMethodLabel(
+              sale['payment_method'] as String?,
+            ).isNotEmpty)
+              paymentMethodLabel(sale['payment_method'] as String?),
+          ].join(' · '),
         ),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,

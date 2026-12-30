@@ -22,7 +22,8 @@ def sale(client_id="s1", stamp=STAMP_NEW, **extra):
             "first_due_date": "2027-01-26", "due_day": 26,
             "account_name": "Caixa", "category_name": "Vendas", "notes": "",
             "product_id": "p1", "cost": "700.00", "down_payment": "200.00",
-            "down_payment_transaction_id": "t1", **extra}
+            "down_payment_transaction_id": "t1", "payment_method": "a_prazo",
+            "down_payment_method": "pix", **extra}
 
 
 class SyncTests(TestCase):
@@ -71,12 +72,14 @@ class SyncTests(TestCase):
                          "kind": "receivable", "description": "Parcela 1/6", "amount": "166.67",
                          "due_date": "2027-01-26", "account_name": "Caixa",
                          "category_name": "Vendas", "contact_id": "c1", "recurring_id": None,
-                         "transaction_id": None, "status": "open", "paid_on": None, "notes": ""},
+                         "transaction_id": None, "status": "open", "paid_on": None, "notes": "",
+                         "payment_method": ""},
             "sales": sale(),
             "installments": {"client_id": "i1", "client_updated_at": STAMP_NEW, "deleted": False,
                          "sale_id": "s1", "contact_id": "c1", "number": 1, "amount": "166.67",
                          "due_date": "2027-01-26", "status": "open", "paid_on": None,
-                         "paid": None, "bill_id": "b1", "transaction_id": None},
+                         "paid": None, "bill_id": "b1", "transaction_id": None,
+                         "payment_method": ""},
         }
         for entity, item in payloads.items():
             r = self.push(entity, [item])
@@ -90,6 +93,9 @@ class SyncTests(TestCase):
         got = self.pull("sales").data["items"][0]
         self.assertEqual(got["down_payment"], "200.00")
         self.assertEqual(got["cost"], "700.00")
+        # Forma de pagamento da venda/entrada volta certinha.
+        self.assertEqual(got["payment_method"], "a_prazo")
+        self.assertEqual(got["down_payment_method"], "pix")
 
     def test_cursor_pagination(self):
         for n in range(3):

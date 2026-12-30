@@ -24,8 +24,14 @@ class _Entity {
   /// Colunas de dinheiro: nome local (centavos) -> nome na API (decimal).
   /// Valores nulos (ex.: custo desconhecido) viajam como null.
   final Map<String, String> money;
-  const _Entity(this.endpoint, this.table, this.fields,
-      {this.bools = const {}, this.hasCreatedAt = false, this.money = const {'amount_cents': 'amount'}});
+  const _Entity(
+    this.endpoint,
+    this.table,
+    this.fields, {
+    this.bools = const {},
+    this.hasCreatedAt = false,
+    this.money = const {'amount_cents': 'amount'},
+  });
 
   Map<String, Object?> toPayload(Map<String, Object?> row) {
     final out = <String, Object?>{
@@ -63,13 +69,21 @@ class _Entity {
           row[f] = null;
         } else {
           final cents = decimalStringToCents(value.toString());
-          if (cents == null) throw FormatException('Valor inválido do servidor: $value');
+          if (cents == null)
+            throw FormatException('Valor inválido do servidor: $value');
           row[f] = cents;
         }
       } else if (bools.contains(f)) {
         row[f] = t[f] == true ? 1 : 0;
       } else {
-        row[f] = t[f] ?? (f == 'notes' || f == 'address' ? '' : null);
+        row[f] =
+            t[f] ??
+            (f == 'notes' ||
+                    f == 'address' ||
+                    f == 'payment_method' ||
+                    f == 'down_payment_method'
+                ? ''
+                : null);
       }
     }
     if (hasCreatedAt) row['created_at'] = t['created_at'] ?? LocalDb.nowStamp();
@@ -80,33 +94,118 @@ class _Entity {
 /// Ordem importa: quem é referenciado vem antes
 /// (contato/produto -> fixa -> lançamento -> conta -> venda -> parcela).
 const _entities = [
-  _Entity('contacts', LocalDb.contacts, ['name', 'kind', 'document', 'phone', 'address', 'email', 'notes']),
-  _Entity('products', LocalDb.products, ['name', 'cost_cents', 'price_cents', 'stock', 'min_stock', 'notes'],
-      money: {'cost_cents': 'cost', 'price_cents': 'price'}),
-  _Entity('recurring-expenses', LocalDb.recurring, [
-    'description', 'amount_cents', 'transaction_type', 'account_name', 'category_name', 'contact_id',
-    'day_of_month', 'start_date', 'end_date', 'auto_post', 'active', 'notes',
-  ], bools: {'auto_post', 'active'}),
+  _Entity('contacts', LocalDb.contacts, [
+    'name',
+    'kind',
+    'document',
+    'phone',
+    'address',
+    'email',
+    'notes',
+  ]),
+  _Entity(
+    'products',
+    LocalDb.products,
+    ['name', 'cost_cents', 'price_cents', 'stock', 'min_stock', 'notes'],
+    money: {'cost_cents': 'cost', 'price_cents': 'price'},
+  ),
+  _Entity(
+    'recurring-expenses',
+    LocalDb.recurring,
+    [
+      'description',
+      'amount_cents',
+      'transaction_type',
+      'account_name',
+      'category_name',
+      'contact_id',
+      'day_of_month',
+      'start_date',
+      'end_date',
+      'auto_post',
+      'active',
+      'notes',
+    ],
+    bools: {'auto_post', 'active'},
+  ),
   _Entity('transactions', LocalDb.transactions, [
-    'description', 'amount_cents', 'transaction_type', 'occurred_on', 'account_name', 'category_name',
-    'contact_id', 'notes',
+    'description',
+    'amount_cents',
+    'transaction_type',
+    'occurred_on',
+    'account_name',
+    'category_name',
+    'contact_id',
+    'notes',
   ], hasCreatedAt: true),
   _Entity('bills', LocalDb.bills, [
-    'kind', 'description', 'amount_cents', 'due_date', 'account_name', 'category_name', 'contact_id',
-    'recurring_id', 'transaction_id', 'status', 'paid_on', 'notes',
+    'kind',
+    'description',
+    'amount_cents',
+    'due_date',
+    'account_name',
+    'category_name',
+    'contact_id',
+    'recurring_id',
+    'transaction_id',
+    'status',
+    'paid_on',
+    'notes',
+    'payment_method',
   ]),
-  _Entity('sales', LocalDb.sales, [
-    'contact_id', 'description', 'quantity', 'total_cents', 'sold_on', 'installments_count',
-    'first_due_date', 'due_day', 'account_name', 'category_name', 'notes', 'product_id',
-    'cost_cents', 'down_payment_cents', 'down_payment_transaction_id',
-  ], money: {'total_cents': 'total', 'cost_cents': 'cost', 'down_payment_cents': 'down_payment'}),
-  _Entity('note-scans', LocalDb.noteScans, [
-    'contact_id', 'sale_id', 'file_name', 'title', 'notes',
-  ], money: {}, hasCreatedAt: true),
-  _Entity('installments', LocalDb.installments, [
-    'sale_id', 'contact_id', 'number', 'amount_cents', 'due_date', 'status', 'paid_on',
-    'paid_cents', 'bill_id', 'transaction_id',
-  ], money: {'amount_cents': 'amount', 'paid_cents': 'paid'}),
+  _Entity(
+    'sales',
+    LocalDb.sales,
+    [
+      'contact_id',
+      'description',
+      'quantity',
+      'total_cents',
+      'sold_on',
+      'installments_count',
+      'first_due_date',
+      'due_day',
+      'account_name',
+      'category_name',
+      'notes',
+      'product_id',
+      'cost_cents',
+      'down_payment_cents',
+      'down_payment_transaction_id',
+      'payment_method',
+      'down_payment_method',
+    ],
+    money: {
+      'total_cents': 'total',
+      'cost_cents': 'cost',
+      'down_payment_cents': 'down_payment',
+    },
+  ),
+  _Entity(
+    'note-scans',
+    LocalDb.noteScans,
+    ['contact_id', 'sale_id', 'file_name', 'title', 'notes'],
+    money: {},
+    hasCreatedAt: true,
+  ),
+  _Entity(
+    'installments',
+    LocalDb.installments,
+    [
+      'sale_id',
+      'contact_id',
+      'number',
+      'amount_cents',
+      'due_date',
+      'status',
+      'paid_on',
+      'paid_cents',
+      'bill_id',
+      'transaction_id',
+      'payment_method',
+    ],
+    money: {'amount_cents': 'amount', 'paid_cents': 'paid'},
+  ),
 ];
 
 /// Sincronização em duas etapas, para cada entidade:
@@ -121,7 +220,8 @@ class SyncService {
     if (connectivity.contains(ConnectivityResult.none)) {
       return 'Sem conexão: dados continuam salvos no aparelho.';
     }
-    if (!await AuthService.instance.isLoggedIn()) return 'Entre na sua conta para sincronizar.';
+    if (!await AuthService.instance.isLoggedIn())
+      return 'Entre na sua conta para sincronizar.';
 
     var sent = 0;
     var failed = 0;
@@ -132,24 +232,38 @@ class SyncService {
         for (var i = 0; i < pending.length; i += _batchSize) {
           final chunk = pending.sublist(i, min(i + _batchSize, pending.length));
           final r = await AuthService.instance.authorizedPost(
-              '/api/sync/${e.endpoint}/', {'items': chunk.map(e.toPayload).toList()});
+            '/api/sync/${e.endpoint}/',
+            {'items': chunk.map(e.toPayload).toList()},
+          );
           if (r.statusCode == 401) throw _SessionExpired();
-          if (r.statusCode != 200 && r.statusCode != 207) throw _ServerError(r.statusCode);
+          if (r.statusCode != 200 && r.statusCode != 207)
+            throw _ServerError(r.statusCode);
           final body = AuthService.decodeBody(r) as Map<String, dynamic>;
-          final synced = (body['synced'] as List).map((x) => x.toString()).toList();
+          final synced = (body['synced'] as List)
+              .map((x) => x.toString())
+              .toList();
           await LocalDb.instance.markSynced(e.table, synced);
           sent += synced.length;
           for (final err in body['errors'] as List) {
             failed++;
             final id = err is Map ? err['client_id'] : null;
-            if (id is String) await LocalDb.instance.markError(e.table, id, err['errors'].toString());
+            if (id is String)
+              await LocalDb.instance.markError(
+                e.table,
+                id,
+                err['errors'].toString(),
+              );
           }
           // Conflitos que o servidor venceu: aplica a versão dele aqui.
           final serverVersions = (body['server_versions'] as List? ?? const [])
               .map((t) => e.fromPayload(t as Map<String, dynamic>))
               .toList();
           if (serverVersions.isNotEmpty) {
-            await LocalDb.instance.applyFromServer(e.table, serverVersions, force: true);
+            await LocalDb.instance.applyFromServer(
+              e.table,
+              serverVersions,
+              force: true,
+            );
           }
         }
       }
@@ -159,10 +273,19 @@ class SyncService {
     } on _SessionExpired {
       return 'Sessão expirada. Entre novamente para sincronizar.';
     } on _ServerError catch (err) {
-      return _summary(sent, failed, received, extra: 'Servidor respondeu ${err.status}. Tente mais tarde.');
+      return _summary(
+        sent,
+        failed,
+        received,
+        extra: 'Servidor respondeu ${err.status}. Tente mais tarde.',
+      );
     } catch (_) {
-      return _summary(sent, failed, received,
-          extra: 'Não foi possível falar com o servidor. Tente mais tarde.');
+      return _summary(
+        sent,
+        failed,
+        received,
+        extra: 'Não foi possível falar com o servidor. Tente mais tarde.',
+      );
     }
     return _summary(sent, failed, received);
   }
@@ -173,14 +296,23 @@ class SyncService {
     var received = 0;
     var cursor = await LocalDb.instance.pullCursor(e.endpoint);
     while (true) {
-      final r = await AuthService.instance
-          .authorizedGet('/api/sync/${e.endpoint}/', cursor == null ? null : {'cursor': cursor});
+      final r = await AuthService.instance.authorizedGet(
+        '/api/sync/${e.endpoint}/',
+        cursor == null ? null : {'cursor': cursor},
+      );
       if (r.statusCode == 401) throw _SessionExpired();
       if (r.statusCode != 200) throw _ServerError(r.statusCode);
       final body = AuthService.decodeBody(r) as Map<String, dynamic>;
-      final rows = (body['items'] as List).map((t) => e.fromPayload(t as Map<String, dynamic>)).toList();
+      final rows = (body['items'] as List)
+          .map((t) => e.fromPayload(t as Map<String, dynamic>))
+          .toList();
       cursor = body['cursor'] as String?;
-      received += await LocalDb.instance.applyFromServer(e.table, rows, entity: e.endpoint, cursor: cursor);
+      received += await LocalDb.instance.applyFromServer(
+        e.table,
+        rows,
+        entity: e.endpoint,
+        cursor: cursor,
+      );
       if (body['has_more'] != true) return received;
     }
   }
@@ -198,12 +330,17 @@ class SyncService {
 
 /// Só para testes: conversão local <-> API de uma entidade pelo nome do endpoint.
 @visibleForTesting
-({Map<String, Object?> Function(Map<String, Object?>) toPayload,
-  Map<String, Object?> Function(Map<String, dynamic>) fromPayload}) syncEntityForTest(String endpoint) {
+({
+  Map<String, Object?> Function(Map<String, Object?>) toPayload,
+  Map<String, Object?> Function(Map<String, dynamic>) fromPayload,
+})
+syncEntityForTest(String endpoint) {
   final e = _entities.firstWhere((x) => x.endpoint == endpoint);
   return (toPayload: e.toPayload, fromPayload: e.fromPayload);
 }
 
 /// Só para testes: endpoints sincronizados, na ordem de envio.
 @visibleForTesting
-List<String> get syncEndpointsForTest => [for (final e in _entities) e.endpoint];
+List<String> get syncEndpointsForTest => [
+  for (final e in _entities) e.endpoint,
+];

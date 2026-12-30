@@ -39,16 +39,18 @@ SERIALIZERS = {
          "category_name", "contact_id", "notes", "created_at"]),
     "bills": _sync_serializer(models.Bill,
         ["kind", "description", "amount", "due_date", "account_name", "category_name",
-         "contact_id", "recurring_id", "transaction_id", "status", "paid_on", "notes"]),
+         "contact_id", "recurring_id", "transaction_id", "status", "paid_on", "notes",
+         "payment_method"]),
     "sales": _sync_serializer(models.Sale,
         ["contact_id", "description", "quantity", "total", "sold_on", "installments_count",
          "first_due_date", "due_day", "account_name", "category_name", "notes",
-         "product_id", "cost", "down_payment", "down_payment_transaction_id"]),
+         "product_id", "cost", "down_payment", "down_payment_transaction_id",
+         "payment_method", "down_payment_method"]),
     "note-scans": _sync_serializer(models.NoteScan,
         ["contact_id", "sale_id", "file_name", "title", "notes", "created_at"]),
     "installments": _sync_serializer(models.Installment,
         ["sale_id", "contact_id", "number", "amount", "due_date", "status",
-         "paid_on", "paid", "bill_id", "transaction_id"]),
+         "paid_on", "paid", "bill_id", "transaction_id", "payment_method"]),
 }
 
 MODELS = {
