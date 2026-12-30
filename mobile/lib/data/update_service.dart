@@ -10,7 +10,7 @@ import 'backup.dart';
 /// Falha de rede é silenciosa (o app funciona offline).
 class UpdateService {
   /// Versão deste APK (manter igual ao pubspec.yaml).
-  static const currentVersion = '1.6.0';
+  static const currentVersion = '1.7.0';
 
   static const _latestReleaseUrl =
       'https://api.github.com/repos/prubenssousa-ctrl/caixa-facil/releases/latest';

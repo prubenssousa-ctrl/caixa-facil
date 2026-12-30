@@ -13,7 +13,9 @@ class BackupData {
   // anteriores restauram com entrada 0.
   // v5: notas digitalizadas (note_scans_local) + imagens em base64
   // no campo "files". Backups anteriores restauram sem notas.
-  static const currentVersion = 5;
+  // v6: forma de pagamento (venda, entrada, parcela e conta). Backups
+  // anteriores restauram com forma vazia (não informada).
+  static const currentVersion = 6;
 
   /// Tabelas incluídas no backup, na ordem de restauração.
   static const tables = [
@@ -43,17 +45,16 @@ class BackupData {
     this.files = const {},
   });
 
-  int get totalRecords =>
-      data.values.fold(0, (sum, rows) => sum + rows.length);
+  int get totalRecords => data.values.fold(0, (sum, rows) => sum + rows.length);
 
   Map<String, Object?> toJson() => {
-        'format': format,
-        'version': version,
-        'created_at': createdAt.toUtc().toIso8601String(),
-        'app_version': appVersion,
-        'tables': data,
-        if (files.isNotEmpty) 'files': files,
-      };
+    'format': format,
+    'version': version,
+    'created_at': createdAt.toUtc().toIso8601String(),
+    'app_version': appVersion,
+    'tables': data,
+    if (files.isNotEmpty) 'files': files,
+  };
 
   String encode() => const JsonEncoder.withIndent('  ').convert(toJson());
 
@@ -65,21 +66,25 @@ class BackupData {
       root = jsonDecode(text);
     } on FormatException {
       throw const FormatException(
-          'Este arquivo não é um backup válido do Caixa Fácil.');
+        'Este arquivo não é um backup válido do Caixa Fácil.',
+      );
     }
     if (root is! Map<String, dynamic>) {
       throw const FormatException(
-          'Este arquivo não é um backup válido do Caixa Fácil.');
+        'Este arquivo não é um backup válido do Caixa Fácil.',
+      );
     }
     if (root['format'] != format) {
       throw const FormatException(
-          'Este arquivo não é um backup do Caixa Fácil.');
+        'Este arquivo não é um backup do Caixa Fácil.',
+      );
     }
     final version = root['version'];
     if (version is! int || version < 1 || version > currentVersion) {
       throw const FormatException(
-          'Este backup foi feito por uma versão mais nova do Caixa Fácil. '
-          'Atualize o app antes de restaurar.');
+        'Este backup foi feito por uma versão mais nova do Caixa Fácil. '
+        'Atualize o app antes de restaurar.',
+      );
     }
     final createdAt = DateTime.tryParse('${root['created_at']}');
     if (createdAt == null) {
@@ -106,14 +111,14 @@ class BackupData {
         }
         for (final value in row.values) {
           if (value != null && value is! String && value is! num) {
-            throw FormatException(
-                'Backup com valor inválido em "$table".');
+            throw FormatException('Backup com valor inválido em "$table".');
           }
         }
         if (row['client_id'] is! String ||
             (row['client_id'] as String).isEmpty) {
           throw FormatException(
-              'Backup com registro sem identificação em "$table".');
+            'Backup com registro sem identificação em "$table".',
+          );
         }
         final clean = Map<String, Object?>.from(row);
         // Backup antigo, de antes do endereço do cliente: completa vazio
@@ -125,6 +130,12 @@ class BackupData {
         if (table == 'sales_local') {
           clean['down_payment_cents'] ??= 0;
           clean['down_payment_transaction_id'] ??= null;
+          // Backup antigo, de antes da forma de pagamento: vazia.
+          clean['payment_method'] ??= '';
+          clean['down_payment_method'] ??= '';
+        }
+        if (table == 'installments_local' || table == 'bills_local') {
+          clean['payment_method'] ??= '';
         }
         parsed.add(clean);
       }
@@ -166,7 +177,9 @@ int compareVersions(String a, String b) {
     final main = clean.split(RegExp(r'[-+]')).first;
     return main
         .split('.')
-        .map((part) => int.tryParse(part.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0)
+        .map(
+          (part) => int.tryParse(part.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0,
+        )
         .toList();
   }
 

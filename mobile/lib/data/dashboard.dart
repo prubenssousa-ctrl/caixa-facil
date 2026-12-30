@@ -89,6 +89,11 @@ class MonthlyClosing {
   final int vendasCount;
   final int faturamentoCents;
   final int lucroEstimadoCents;
+
+  /// Recebido no mês por forma de pagamento ('pix', 'cartao', 'dinheiro';
+  /// '' = sem forma informada, ex.: venda antiga). Entrada conta pela
+  /// forma da entrada; parcela, pela forma registrada ao receber.
+  final Map<String, int> recebidoPorForma;
   const MonthlyClosing({
     required this.recebidoCents,
     required this.despesasCents,
@@ -96,6 +101,7 @@ class MonthlyClosing {
     required this.vendasCount,
     required this.faturamentoCents,
     required this.lucroEstimadoCents,
+    this.recebidoPorForma = const {},
   });
 }
 
@@ -110,11 +116,27 @@ MonthlyClosing computeMonthlyClosing({
   bool inMonth(Object? d) => d is String && d.startsWith(month);
   final monthSales = sales.where((s) => inMonth(s['sold_on'])).toList();
   // Entrada conta no mês da venda; parcela, no mês do pagamento.
-  var recebido =
-      monthSales.fold(0, (s, r) => s + _i(r, 'down_payment_cents'));
+  var recebido = monthSales.fold(0, (s, r) => s + _i(r, 'down_payment_cents'));
+  final porForma = <String, int>{};
+  void somaForma(String forma, int cents) {
+    if (cents != 0) porForma[forma] = (porForma[forma] ?? 0) + cents;
+  }
+
+  for (final s in monthSales) {
+    // Forma da entrada; venda antiga sem ela usa a forma da venda se for
+    // recebimento (Pix/cartão/dinheiro), senão fica sem forma.
+    var forma = (s['down_payment_method'] as String?) ?? '';
+    if (forma.isEmpty) {
+      final venda = (s['payment_method'] as String?) ?? '';
+      forma = const {'pix', 'cartao', 'dinheiro'}.contains(venda) ? venda : '';
+    }
+    somaForma(forma, _i(s, 'down_payment_cents'));
+  }
   for (final p in installments) {
     if (p['status'] == 'paid' && inMonth(p['paid_on'])) {
-      recebido += (p['paid_cents'] as num?)?.toInt() ?? _i(p, 'amount_cents');
+      final cents = (p['paid_cents'] as num?)?.toInt() ?? _i(p, 'amount_cents');
+      recebido += cents;
+      somaForma((p['payment_method'] as String?) ?? '', cents);
     }
   }
   var entradas = 0, despesas = 0;
@@ -133,6 +155,7 @@ MonthlyClosing computeMonthlyClosing({
     vendasCount: monthSales.length,
     faturamentoCents: monthSales.fold(0, (s, r) => s + _i(r, 'total_cents')),
     lucroEstimadoCents: estimatedProfitCents(monthSales),
+    recebidoPorForma: porForma,
   );
 }
 

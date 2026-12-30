@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../data/dashboard.dart';
+import '../data/payment_method.dart';
 import '../data/repo.dart';
 import '../money.dart';
 import 'widgets.dart';
@@ -115,7 +116,8 @@ class _QueueRow extends StatelessWidget {
         title: Text((row['contact_name'] as String?) ?? 'Cliente'),
         subtitle: Text(
           [
-            '${row['quantity'] ?? 1}x ${row['product'] ?? 'venda'} · parcela ${row['number']}',
+            '${row['quantity'] ?? 1}x ${row['product'] ?? 'venda'} · parcela ${row['number']}'
+                '${paymentMethodLabel(row['sale_payment_method'] as String?).isEmpty ? '' : ' · ${paymentMethodLabel(row['sale_payment_method'] as String?)}'}',
             when,
             if (phone.isEmpty) 'sem telefone',
           ].join('\n'),

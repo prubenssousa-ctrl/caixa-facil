@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/installments.dart';
+import '../data/payment_method.dart';
 import '../data/repo.dart';
 import '../money.dart';
 import 'widgets.dart';
@@ -34,6 +35,10 @@ class _SaleFormState extends State<SaleForm> {
   DateTime soldOn = dateOnly(DateTime.now());
   late DateTime firstDue;
   bool saving = false;
+
+  /// Forma da venda (padrão: a prazo, o crediário da loja) e da entrada.
+  String paymentMethod = 'a_prazo';
+  String downPaymentMethod = 'pix';
 
   @override
   void initState() {
@@ -87,7 +92,14 @@ class _SaleFormState extends State<SaleForm> {
 
   @override
   void dispose() {
-    for (final c in [description, quantity, total, downPayment, installments, notes]) {
+    for (final c in [
+      description,
+      quantity,
+      total,
+      downPayment,
+      installments,
+      notes,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -96,10 +108,9 @@ class _SaleFormState extends State<SaleForm> {
   int? get _totalCents => parseAmountToCents(total.text);
 
   /// Entrada paga na hora (opcional): vazio = sem entrada.
-  int get _downCents =>
-      downPayment.text.trim().isEmpty
-          ? 0
-          : (parseAmountToCents(downPayment.text) ?? -1);
+  int get _downCents => downPayment.text.trim().isEmpty
+      ? 0
+      : (parseAmountToCents(downPayment.text) ?? -1);
   int? get _count => int.tryParse(installments.text.trim());
 
   String? get _preview {
@@ -224,6 +235,8 @@ class _SaleFormState extends State<SaleForm> {
         firstDue: firstDue,
         notes: notes.text.trim(),
         downPaymentCents: _downCents,
+        paymentMethod: paymentMethod,
+        downPaymentMethod: downPaymentMethod,
         productId: productId,
         costCents: unitCostCents == null
             ? null
@@ -349,8 +362,9 @@ class _SaleFormState extends State<SaleForm> {
             const SizedBox(height: 12),
             TextFormField(
               controller: downPayment,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(
                 labelText: 'Entrada (paga na hora, opcional)',
                 helperText:
@@ -369,6 +383,25 @@ class _SaleFormState extends State<SaleForm> {
                 return null;
               },
             ),
+            const SizedBox(height: 16),
+            PaymentMethodChips(
+              label: 'Forma de pagamento',
+              value: paymentMethod,
+              onChanged: (v) => setState(() {
+                paymentMethod = v;
+                // Entrada herda a forma da venda quando ela é recebimento.
+                if (isReceiptMethod(v)) downPaymentMethod = v;
+              }),
+            ),
+            if (_downCents > 0) ...[
+              const SizedBox(height: 12),
+              PaymentMethodChips(
+                label: 'Forma da entrada',
+                value: downPaymentMethod,
+                receiptOnly: true,
+                onChanged: (v) => setState(() => downPaymentMethod = v),
+              ),
+            ],
             const SizedBox(height: 16),
             const Text(
               'Parcelas',

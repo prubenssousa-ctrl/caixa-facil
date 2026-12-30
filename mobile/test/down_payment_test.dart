@@ -278,6 +278,10 @@ void main() {
             total_cents INTEGER NOT NULL,
             deleted INTEGER NOT NULL DEFAULT 0
           )''');
+        await db.execute(
+            'CREATE TABLE installments_local(client_id TEXT PRIMARY KEY)');
+        await db.execute(
+            'CREATE TABLE bills_local(client_id TEXT PRIMARY KEY)');
         await db.insert('sales_local', {
           'client_id': 'old-sale',
           'contact_id': 'c1',
@@ -291,7 +295,7 @@ void main() {
       final db = await LocalDb.instance.database;
       final version =
           (await db.rawQuery('PRAGMA user_version')).single.values.single;
-      expect(version, 9);
+      expect(version, 10);
       final rows = await db.query(LocalDb.sales);
       expect(rows.single['description'], 'Venda Antiga Exemplo');
       expect(rows.single['total_cents'], 90000);

@@ -1,4 +1,4 @@
-"""Modelos do servidor: espelham as tabelas locais do app (SQLite v8).
+"""Modelos do servidor: espelham as tabelas locais do app (SQLite v10).
 
 Cada registro pertence a um usuário (a conta da loja). Os dois aparelhos
 entram com o MESMO usuário/senha e enxergam os mesmos dados; contas
@@ -86,6 +86,8 @@ class Bill(SyncBase):
     status = models.CharField(max_length=20, default="open")
     paid_on = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True, default="")
+    # Forma do recebimento/pagamento: pix, cartao, dinheiro ("" = antiga).
+    payment_method = models.CharField(max_length=20, blank=True, default="")
 
 
 class Sale(SyncBase):
@@ -104,6 +106,9 @@ class Sale(SyncBase):
     cost = models.DecimalField(null=True, blank=True, **MONEY)
     down_payment = models.DecimalField(default=0, **MONEY)
     down_payment_transaction_id = models.CharField(max_length=64, null=True, blank=True)
+    # Forma da venda (a_prazo, pix, cartao, dinheiro) e da entrada.
+    payment_method = models.CharField(max_length=20, blank=True, default="")
+    down_payment_method = models.CharField(max_length=20, blank=True, default="")
 
 
 class Installment(SyncBase):
@@ -117,6 +122,8 @@ class Installment(SyncBase):
     paid = models.DecimalField(null=True, blank=True, **MONEY)
     bill_id = models.CharField(max_length=64, null=True, blank=True)
     transaction_id = models.CharField(max_length=64, null=True, blank=True)
+    # Forma registrada ao receber a parcela (pix, cartao, dinheiro).
+    payment_method = models.CharField(max_length=20, blank=True, default="")
 
 
 class NoteScan(SyncBase):
